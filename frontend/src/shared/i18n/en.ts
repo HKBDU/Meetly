@@ -167,7 +167,7 @@ export const en = {
   'home.extDemoCopied': 'Link copied',
   'home.statEvents': 'events created',
   'home.statPeople': 'responses',
-  'home.statFinalized': 'meetings finalized',
+  'home.statHours': 'hours of availability shared',
   'notFound.badge': 'Error 404',
   'notFound.titleBefore': 'This page',
   'notFound.titleEmphasis': "doesn't exist",
