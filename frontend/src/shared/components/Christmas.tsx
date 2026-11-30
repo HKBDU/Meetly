@@ -169,3 +169,21 @@ export function SnowCap({ className }: { className?: string }) {
     </svg>
   )
 }
+
+/**
+ * Mô hình 3D nhỏ (cây thông, người tuyết) đứng trên lớp tuyết đọng của một khung; đặt trong khung
+ * `relative` cùng SnowCap, chỉnh vị trí ngang và độ cao bằng `className`.
+ * Ảnh từ Microsoft Fluent Emoji (MIT, xem public/christmas/LICENSE-fluent-emoji.txt).
+ */
+export function CapFigure({ src, className }: { src: string; className?: string }) {
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      width={256}
+      height={256}
+      className={`xmas-sway pointer-events-none absolute drop-shadow-[0_8px_10px_rgb(0_0_0/0.2)] ${className ?? ''}`}
+    />
+  )
+}
