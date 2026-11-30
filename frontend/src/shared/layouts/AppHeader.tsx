@@ -1,9 +1,12 @@
-import { House, Languages, LogOut, Moon, Sun } from 'lucide-react'
+import { House, Languages, LogOut, Moon, Snowflake, Sun } from 'lucide-react'
 import { Link, useMatch, useNavigate } from 'react-router-dom'
 
 import { useParticipantStore } from '@/features/participants/store'
+import { cn } from '@/lib/utils'
+import { ChristmasLights, SantaHat } from '@/shared/components/Christmas'
 import { Button } from '@/shared/components/ui'
 import { useLocale, useT } from '@/shared/i18n'
+import { useChristmas } from '@/shared/lib/season'
 import { useTheme } from '@/shared/lib/theme'
 
 /** Header kính mờ dính trên cùng; trong trang event có nút về trang chủ và đổi người dùng */
@@ -14,13 +17,17 @@ export function AppHeader() {
   const inEvent = useMatch('/e/:shortCode/*')
   const { theme, toggle } = useTheme()
   const { locale, toggle: toggleLocale } = useLocale()
+  const christmas = useChristmas()
   const t = useT()
 
   return (
     <header className="surface-glass sticky top-0 z-30 border-b border-border/60">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
         <Link to="/" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-          <img src="/meetly-logo.png" alt="" aria-hidden="true" className="h-7 w-8 shrink-0 object-contain" />
+          <span className="relative shrink-0">
+            <img src="/meetly-logo.png" alt="" aria-hidden="true" className="h-7 w-8 object-contain" />
+            {christmas.active && <SantaHat className="absolute -top-2.5 -right-2.5 w-6 rotate-[20deg]" />}
+          </span>
           Meetly
         </Link>
 
@@ -39,6 +46,23 @@ export function AppHeader() {
                 <span className="hidden sm:inline">{t('header.switchUser')}</span>
               </Button>
             </>
+          )}
+          {christmas.available && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                'gap-1 rounded-full px-2.5 has-[>svg]:px-2.5',
+                christmas.active ? 'bg-festive-soft text-festive hover:bg-festive-soft hover:text-festive' : 'text-muted-foreground',
+              )}
+              onClick={christmas.toggle}
+              aria-pressed={christmas.active}
+              aria-label={t(christmas.active ? 'season.turnOff' : 'season.turnOn')}
+              title={t(christmas.active ? 'season.turnOff' : 'season.turnOn')}
+            >
+              <Snowflake aria-hidden="true" />
+              <span className="hidden text-xs font-medium sm:inline">{t('season.label')}</span>
+            </Button>
           )}
           <Button
             variant="ghost"
@@ -62,6 +86,7 @@ export function AppHeader() {
           </Button>
         </div>
       </div>
+      {christmas.active && <ChristmasLights />}
     </header>
   )
 }
