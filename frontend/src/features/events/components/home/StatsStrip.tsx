@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarCheck, CalendarPlus, Users, type LucideIcon } from 'lucide-react'
+import { CalendarPlus, Clock, Users, type LucideIcon } from 'lucide-react'
 
 import { env } from '@/lib/env'
 import { useLocale, useT, type MessageKey } from '@/shared/i18n'
@@ -8,7 +8,7 @@ import { useReducedMotion } from './demoPlayback'
 interface PublicStats {
   events: number
   participants: number
-  finalized: number
+  hours: number
 }
 
 /**
@@ -29,7 +29,7 @@ async function loadStats(signal: AbortSignal): Promise<PublicStats | null> {
 const ITEMS: { key: keyof PublicStats; label: MessageKey; icon: LucideIcon }[] = [
   { key: 'events', label: 'home.statEvents', icon: CalendarPlus },
   { key: 'participants', label: 'home.statPeople', icon: Users },
-  { key: 'finalized', label: 'home.statFinalized', icon: CalendarCheck },
+  { key: 'hours', label: 'home.statHours', icon: Clock },
 ]
 
 /** Số đếm chạy từ 0 lên giá trị thật khi dải số liệu hiện ra */

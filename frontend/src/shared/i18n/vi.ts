@@ -169,7 +169,7 @@ export const vi: Record<RequiredKey, string> = {
   'home.extDemoCopied': 'Đã chép link',
   'home.statEvents': 'sự kiện đã tạo',
   'home.statPeople': 'lượt tham gia',
-  'home.statFinalized': 'lịch họp đã chốt',
+  'home.statHours': 'giờ rảnh đã được đánh dấu',
   'notFound.badge': 'Lỗi 404',
   'notFound.titleBefore': 'Không tìm thấy',
   'notFound.titleEmphasis': 'trang này',

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Meetly.Service.Stats;
 
-public sealed record PublicStatsResponse(int Events, int Participants, int Finalized);
+public sealed record PublicStatsResponse(int Events, int Participants, int Hours);
 
 public interface IStatsService
 {
@@ -25,7 +25,7 @@ public sealed class StatsService(IStatsRepository repository, IMemoryCache cache
             return cached;
 
         var counts = await repository.CountAsync(cancellationToken);
-        var response = new PublicStatsResponse(counts.Events, counts.Participants, counts.Finalized);
+        var response = new PublicStatsResponse(counts.Events, counts.Participants, counts.Hours);
         cache.Set(CacheKey, response, CacheFor);
         return response;
     }
