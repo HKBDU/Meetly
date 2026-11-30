@@ -3,7 +3,9 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from '
 import { cn } from '@/lib/utils'
 import { formatHourLabel } from '@/lib/date-time'
 import { WEEKDAYS } from '@/shared/constants'
+import { SnowCap } from '@/shared/components/Christmas'
 import { useT } from '@/shared/i18n'
+import { useChristmas } from '@/shared/lib/season'
 import { DemoCursor } from './DemoCursor'
 import { useDemoPlaying, useFrameLoop, useReducedMotion } from './demoPlayback'
 
@@ -89,6 +91,7 @@ interface Box {
  */
 export function LiveHeatmapDemo() {
   const t = useT()
+  const christmas = useChristmas().active
   const rootRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const cellRefs = useRef<(HTMLSpanElement | null)[]>([])
@@ -162,7 +165,8 @@ export function LiveHeatmapDemo() {
 
   return (
     <div ref={rootRef} aria-hidden="true" className="relative mx-auto mt-16 w-full max-w-2xl select-none">
-      <div className="rounded-2xl border bg-card p-5 shadow-lift sm:p-6">
+      <div className="relative rounded-2xl border bg-card p-5 shadow-lift sm:p-6">
+        {christmas && <SnowCap className="z-10" />}
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-sm font-medium">{t('home.demoTitle')}</p>

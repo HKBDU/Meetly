@@ -16,6 +16,20 @@
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         } catch (e) {}
       })()
+      // Theme Giáng sinh: khớp khung ngày và cách đọc trong src/shared/lib/season.ts
+      ;(function () {
+        try {
+          var now = new Date()
+          var season = new URLSearchParams(location.search).get('season')
+          var on =
+            season === 'christmas' ||
+            (season !== 'off' &&
+              now >= new Date(2026, 10, 30) &&
+              now < new Date(2026, 11, 26) &&
+              localStorage.getItem('meetly-season') !== 'off')
+          document.documentElement.classList.toggle('christmas', on)
+        } catch (e) {}
+      })()
     </script>
   </head>
   <body>

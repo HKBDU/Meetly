@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { useT, type MessageKey } from '@/shared/i18n'
 import { parseEventCode } from '@/shared/lib/share'
 import { Button } from '@/shared/components/ui/button'
+import { useChristmas } from '@/shared/lib/season'
 import { FieldError, FieldLabel } from '@/shared/components/ui/field'
 import { AnnouncementCard } from '../components/AnnouncementCard'
 import { GoogleFlowDemo } from '../components/home/GoogleFlowDemo'
@@ -92,7 +93,7 @@ function LaunchBar() {
       aria-label={t('home.launchLabel')}
       className="announce-pill inline-flex max-w-full items-center gap-1 rounded-full py-1 pr-1.5 pl-1 text-xs"
     >
-      <span className="announce-shine inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground">
+      <span className="announce-shine launch-badge inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground">
         <Sparkles className="size-3" aria-hidden="true" />
         {t('home.extNew')}
       </span>
@@ -209,6 +210,7 @@ function GoogleTeaser() {
 export function HomePage() {
   const t = useT()
   const navigate = useNavigate()
+  const christmas = useChristmas().active
   const [code, setCode] = useState('')
   // Lưu cờ thay vì câu lỗi để đổi ngôn ngữ thì câu lỗi đổi theo
   const [error, setError] = useState(false)
@@ -230,7 +232,14 @@ export function HomePage() {
         <LaunchBar />
         <h1 className="mx-auto mt-6 max-w-3xl text-5xl leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-6xl lg:text-7xl">
           {t('home.titleBefore')}{' '}
-          <span className="font-serif font-normal tracking-normal italic">{t('home.titleEmphasis')}</span>
+          <span className="hero-emphasis relative font-serif font-normal tracking-normal italic">
+            {t('home.titleEmphasis')}
+            {christmas && (
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="xmas-star absolute -top-1 -right-6 size-6 text-festive-gold">
+                <path d="M12 1l2.6 7.4L22 11l-7.4 2.6L12 21l-2.6-7.4L2 11l7.4-2.6z" fill="currentColor" />
+              </svg>
+            )}
+          </span>
         </h1>
         <p className="mx-auto mt-5 max-w-md text-base text-pretty text-muted-foreground sm:text-lg">
           {t('home.subtitle')}

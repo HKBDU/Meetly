@@ -107,6 +107,39 @@
   --destructive: #f87171;
 }
 
+/*
+ * Theme Giáng sinh: chỉ có hiệu lực khi <html> có class `christmas` (xem src/shared/lib/season.ts).
+ * Đổi nền và nút chính, thêm màu lễ hội cho trang trí. Heatmap, gợi ý và lịch đã chốt giữ nguyên màu.
+ */
+:root {
+  --festive: #be123c;
+  --festive-soft: #fdecef;
+  --festive-gold: #d4a017;
+  --festive-wire: rgb(63 58 54 / 0.45);
+  --snow-dot: #c3d3e6;
+  --snow-crystal: #d6e3f3;
+  --snow-cap: #ffffff;
+  --snow-cap-shade: #d5e0ee;
+  --snow-glow: rgb(70 105 155 / 0.9);
+}
+:root.dark {
+  --festive: #fb7185;
+  --festive-soft: #3b0d18;
+  --festive-gold: #f5c451;
+  --festive-wire: rgb(214 211 209 / 0.4);
+  --snow-dot: #ffffff;
+  --snow-crystal: #ffffff;
+  --snow-glow: rgb(186 214 255 / 0.9);
+  --snow-cap: #f1f5f9;
+  --snow-cap-shade: #8394ab;
+}
+:root.christmas:not(.dark) {
+  --background: #fbf8f3;
+  --primary: #15803d;
+  --primary-hover: #166534;
+  --ring: #15803d;
+}
+
 /* Nền tối: quầng sáng emerald đậm hơn chút để vẫn thấy được */
 .dark .app-event-background {
   background:
@@ -157,6 +190,9 @@
   --color-finalized-foreground: var(--finalized-foreground);
   --color-finalized-muted: var(--finalized-muted);
   --color-highlight: var(--highlight);
+  --color-festive: var(--festive);
+  --color-festive-soft: var(--festive-soft);
+  --color-festive-gold: var(--festive-gold);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -429,4 +465,88 @@
 }
 .demo-caret {
   animation: demo-caret 1s steps(1) infinite;
+}
+
+/* ---------- Theme Giáng sinh ---------- */
+
+/* Quầng sáng đỏ bên trái, xanh thông bên phải thay cho quầng emerald */
+.christmas .app-event-background {
+  background:
+    radial-gradient(40rem 22rem at 18% -6rem, color-mix(in oklab, var(--festive) 9%, transparent), transparent 70%),
+    radial-gradient(40rem 22rem at 82% -6rem, color-mix(in oklab, var(--primary) 11%, transparent), transparent 70%),
+    var(--background);
+}
+.christmas.dark .app-event-background {
+  background:
+    radial-gradient(40rem 22rem at 18% -6rem, color-mix(in oklab, var(--festive) 14%, transparent), transparent 70%),
+    radial-gradient(40rem 22rem at 82% -6rem, color-mix(in oklab, var(--brand) 16%, transparent), transparent 70%),
+    var(--background);
+}
+
+/* Thanh "Mới": vệt sáng quanh viền màu vàng, nhãn nền đỏ */
+.christmas .announce-pill { --brand: var(--festive-gold); }
+.christmas .launch-badge { background: var(--festive); color: #fff; }
+.christmas .hero-emphasis { color: var(--festive); }
+
+/* Bóng đèn: thân bóng sáng/tối nhẹ, quầng sáng phía sau bừng lên rồi lắng xuống, lệch pha giữa các bóng */
+@keyframes xmas-bulb {
+  0%, 100% { opacity: 1; filter: brightness(1.15) saturate(1.2); }
+  50% { opacity: 0.55; filter: brightness(0.8); }
+}
+@keyframes xmas-halo {
+  0%, 100% { opacity: 0.9; scale: 1; }
+  50% { opacity: 0.15; scale: 0.7; }
+}
+.xmas-bulb { animation: xmas-bulb 1.4s ease-in-out infinite; }
+.xmas-halo {
+  background: radial-gradient(circle, color-mix(in oklab, currentColor 55%, transparent), transparent 65%);
+  animation: xmas-halo 1.4s ease-in-out infinite;
+}
+
+@keyframes xmas-star {
+  0%, 100% { filter: drop-shadow(0 0 2px var(--festive-gold)); }
+  50% { filter: drop-shadow(0 0 9px var(--festive-gold)); }
+}
+.xmas-star { animation: xmas-star 2s ease-in-out infinite; }
+
+/* Tuyết: lớp ngoài rơi thẳng, lớp trong đung đưa ngang theo --sway; bông tinh thể xoay thêm */
+@keyframes snow-fall {
+  from { transform: translate3d(0, -6vh, 0); }
+  to { transform: translate3d(0, 106vh, 0); }
+}
+@keyframes snow-sway {
+  from { translate: calc(var(--sway, 20px) * -1) 0; }
+  to { translate: var(--sway, 20px) 0; }
+}
+@keyframes snow-spin {
+  to { rotate: 360deg; }
+}
+.snow-fall {
+  position: absolute;
+  top: 0;
+  animation: snow-fall linear infinite;
+  will-change: transform;
+}
+.snow-sway {
+  display: block;
+  animation: snow-sway ease-in-out infinite alternate;
+}
+.snow-dot {
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--snow-dot) 35%, color-mix(in oklab, var(--snow-dot) 0%, transparent) 72%);
+}
+.snow-crystal {
+  color: var(--snow-crystal);
+  filter: drop-shadow(0 0 2px var(--snow-glow));
+  animation-name: snow-sway, snow-spin;
+  animation-timing-function: ease-in-out, linear;
+  animation-direction: alternate, normal;
+}
+@media (max-width: 640px) {
+  .snow-dot-wrap:nth-of-type(n + 22), .snow-crystal-wrap:nth-of-type(n + 5) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall { display: none; }
+  .xmas-bulb, .xmas-halo, .xmas-star { animation: none !important; }
 }
