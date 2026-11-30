@@ -8,7 +8,7 @@ namespace Meetly.API.Controllers;
 [Route("api/v1/stats")]
 public sealed class StatsController(IStatsService service) : ControllerBase
 {
-    /// <summary>Số event đã tạo, lượt tham gia, event đã chốt: hiện trên trang chủ.</summary>
+    /// <summary>Số event đã tạo, lượt tham gia, tổng giờ rảnh đã tô: hiện trên trang chủ.</summary>
     [HttpGet]
     public async Task<ActionResult<ApiResponse<PublicStatsResponse>>> Get(CancellationToken ct)
     {
