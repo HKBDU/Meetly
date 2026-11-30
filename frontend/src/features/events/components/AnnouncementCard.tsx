@@ -4,7 +4,9 @@ import { ArrowUpRight, CalendarCheck, Puzzle, Sparkles, Video, X } from 'lucide-
 import { env } from '@/lib/env'
 import { cn } from '@/lib/utils'
 import { useT, type MessageKey } from '@/shared/i18n'
+import { SantaHat } from '@/shared/components/Christmas'
 import { Button } from '@/shared/components/ui/button'
+import { useChristmas } from '@/shared/lib/season'
 
 /** Ba icon ở phần đầu thẻ: lệch góc và lệch nhịp để trông tự nhiên */
 const FEATURE_ICONS = [
@@ -67,6 +69,7 @@ export function AnnouncementCard() {
   const t = useT()
   const [open, setOpen] = useState(false)
   const live = Boolean(env.extensionStoreUrl)
+  const christmas = useChristmas().active
 
   useEffect(() => {
     if (wasDismissed()) return
@@ -106,6 +109,8 @@ export function AnnouncementCard() {
       aria-labelledby="announcement-title"
       className="fixed right-6 bottom-6 z-50 hidden w-[21rem] duration-500 animate-in fade-in slide-in-from-bottom-6 motion-reduce:animate-none sm:block"
     >
+      {/* Mùa Giáng sinh: cả thẻ đội mũ Noel nghiêng ở góc trái (nằm ngoài lớp overflow-hidden nên không bị cắt) */}
+      {christmas && <SantaHat className="pointer-events-none absolute -top-11 -left-9 z-10 w-24 -rotate-[24deg] -scale-x-100 drop-shadow-md" />}
       <div className="announce-pill relative overflow-hidden rounded-2xl shadow-lift">
         {/* Nền xanh loang: đậm ở đỉnh, tan dần vào thân thẻ */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: GLOW }} />
@@ -115,18 +120,26 @@ export function AnnouncementCard() {
         />
 
         {/* Phần đầu trang trí: icon các tính năng */}
-        <div aria-hidden="true" className="relative h-14">
-          <div className="absolute inset-0 flex items-center justify-center gap-2">
+        <div aria-hidden="true" className={cn('relative', christmas ? 'h-16' : 'h-14')}>
+          <div className={cn('absolute inset-x-0 bottom-0 flex items-center justify-center gap-2', christmas ? 'top-3' : 'top-0')}>
             {FEATURE_ICONS.map(({ icon: Icon, tilt, delay, big }) => (
               <span
                 key={tilt}
                 style={{ '--tilt': tilt, animationDelay: delay } as CSSProperties}
                 className={cn(
-                  'announce-float grid place-items-center rounded-xl bg-white/95 text-primary shadow-lg ring-1 ring-black/5',
+                  'announce-float relative grid place-items-center rounded-xl bg-white/95 text-primary shadow-lg ring-1 ring-black/5',
                   big ? 'size-9' : 'size-7',
                 )}
               >
                 <Icon className={big ? 'size-[18px]' : 'size-3.5'} strokeWidth={2} />
+                {christmas && (
+                  <SantaHat
+                    className={cn(
+                      'absolute rotate-[22deg]',
+                      big ? '-top-3 -right-2.5 w-5' : '-top-2.5 -right-2 w-4',
+                    )}
+                  />
+                )}
               </span>
             ))}
           </div>
