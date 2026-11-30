@@ -509,6 +509,16 @@
 }
 .xmas-star { animation: xmas-star 2s ease-in-out infinite; }
 
+/* Người tuyết lắc lư quanh chân đế */
+@keyframes xmas-sway {
+  0%, 100% { rotate: -3deg; }
+  50% { rotate: 3deg; }
+}
+.xmas-sway {
+  transform-origin: 50% 92%;
+  animation: xmas-sway 3.2s ease-in-out infinite;
+}
+
 /* Tuyết: lớp ngoài rơi thẳng, lớp trong đung đưa ngang theo --sway; bông tinh thể xoay thêm */
 @keyframes snow-fall {
   from { transform: translate3d(0, -6vh, 0); }
@@ -548,5 +558,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .snowfall { display: none; }
-  .xmas-bulb, .xmas-halo, .xmas-star { animation: none !important; }
+  .xmas-bulb, .xmas-halo, .xmas-star, .xmas-sway { animation: none !important; }
 }

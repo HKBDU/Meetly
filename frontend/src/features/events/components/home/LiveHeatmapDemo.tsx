@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from '
 import { cn } from '@/lib/utils'
 import { formatHourLabel } from '@/lib/date-time'
 import { WEEKDAYS } from '@/shared/constants'
-import { SnowCap } from '@/shared/components/Christmas'
+import { CapFigure, SnowCap } from '@/shared/components/Christmas'
 import { useT } from '@/shared/i18n'
 import { useChristmas } from '@/shared/lib/season'
 import { DemoCursor } from './DemoCursor'
@@ -166,7 +166,13 @@ export function LiveHeatmapDemo() {
   return (
     <div ref={rootRef} aria-hidden="true" className="relative mx-auto mt-16 w-full max-w-2xl select-none">
       <div className="relative rounded-2xl border bg-card p-5 shadow-lift sm:p-6">
-        {christmas && <SnowCap className="z-10" />}
+        {christmas && (
+          <>
+            <SnowCap className="z-10" />
+            <CapFigure src="/christmas/tree.png" className="left-10 -top-[72px] z-20 w-20 [animation-delay:-1.6s]" />
+            <CapFigure src="/christmas/snowman.png" className="left-[6.5rem] -top-[58px] z-20 w-16" />
+          </>
+        )}
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-sm font-medium">{t('home.demoTitle')}</p>
