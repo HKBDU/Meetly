@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
+import { avatarTone } from '@/shared/lib/avatarTone'
 import { useRealtimeLost } from '@/shared/hooks/useRealtimeLost'
 import { useT } from '@/shared/i18n'
 import { useEventActivity } from '@/shared/lib/eventActivity'
@@ -9,14 +10,6 @@ import type { Participant } from '@/shared/types'
 /** Một người được coi là "vừa hoạt động" trong chừng này thời gian */
 const ACTIVE_MS = 8000
 const VISIBLE = 6
-const TONES = ['bg-sky-500', 'bg-violet-500', 'bg-amber-500', 'bg-rose-500', 'bg-indigo-500', 'bg-orange-500', 'bg-teal-500', 'bg-fuchsia-500']
-
-/** Mỗi tên luôn ra cùng một màu */
-function toneOf(name: string) {
-  let hash = 0
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) | 0
-  return TONES[Math.abs(hash) % TONES.length]
-}
 
 interface LiveActivityProps {
   shortCode: string
@@ -74,7 +67,7 @@ export function LiveActivity({ shortCode, participants, currentUsername }: LiveA
             title={username}
             className={cn(
               'grid size-7 place-items-center rounded-full border-2 border-background text-[11px] font-semibold text-white uppercase transition-shadow duration-300',
-              toneOf(username),
+              avatarTone(username),
               activeNames.has(username) && 'z-10 animate-pulse ring-2 ring-primary ring-offset-1 ring-offset-background',
             )}
           >
