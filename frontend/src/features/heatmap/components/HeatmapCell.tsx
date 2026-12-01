@@ -16,7 +16,11 @@ import { FinalizedSchedulePopover } from './FinalizedSchedulePopover'
 export type RangeEdge = 'single' | 'top' | 'middle' | 'bottom' | null
 
 export interface HeatmapCellHandlers {
-  inspect: (point: SelectedCell, names: string[], count: number, pinned?: boolean) => void
+  /**
+   * Xem chi tiết một ô. `hover`: rê chuột qua (không thay ô đang ghim); `focus`: bàn phím;
+   * `pin`: bấm/chạm, ghim ô đó tới khi bấm ô khác hoặc đóng.
+   */
+  inspect: (point: SelectedCell, names: string[], count: number, mode?: 'hover' | 'focus' | 'pin') => void
   inspectEnd: () => void
   start: (point: SelectedCell) => void
   extend: (point: SelectedCell) => void
@@ -96,11 +100,13 @@ export const HeatmapCell = memo(function HeatmapCell({
       aria-pressed={Boolean(selection || finalized)}
       aria-controls="availability-details"
       onPointerEnter={(event) => {
-        if (event.pointerType !== 'touch') handlers.inspect(point, names, count)
+        if (event.pointerType !== 'touch') handlers.inspect(point, names, count, 'hover')
         if (selecting) handlers.extend(point)
       }}
-      onMouseLeave={handlers.inspectEnd}
-      onFocus={() => handlers.inspect(point, names, count)}
+      // Cùng họ pointer với onPointerEnter: trình duyệt bắn hết sự kiện pointer rồi mới tới mouse, nên
+      // dùng mouseleave thì lúc rê từ ô A sang B, mouseleave của A tới sau và ẩn mất chi tiết của B
+      onPointerLeave={handlers.inspectEnd}
+      onFocus={() => handlers.inspect(point, names, count, 'focus')}
       onBlur={handlers.inspectEnd}
       onPointerDown={(event) => {
         if (!selecting || event.button !== 0) return
@@ -117,7 +123,7 @@ export const HeatmapCell = memo(function HeatmapCell({
         }
       }}
       onClick={(event) => {
-        handlers.inspect(point, names, count, true)
+        handlers.inspect(point, names, count, 'pin')
         if (selecting && event.detail === 0) handlers.keyboardSelect(point)
       }}
     >

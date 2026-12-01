@@ -106,6 +106,21 @@ public class EventServiceSecurityTests
     }
 
     [Fact]
+    public async Task Access_NewParticipant_BroadcastsThemWithAnEmptySchedule()
+    {
+        var (repo, _, _) = SeedEvent(adminPasswordHash: "hash");
+        var notifier = new NoopNotifier();
+
+        var response = await TestServices.EventService(repo, notifier: notifier).AccessAsync("ABC234", new ParticipantAccessRequest("Guest", null), CancellationToken.None);
+
+        var (shortCode, change) = Assert.Single(notifier.AvailabilityChanges);
+        Assert.Equal("ABC234", shortCode);
+        Assert.Equal("Guest", change.Username);
+        Assert.Equal(response.Revision, change.Revision);
+        Assert.Empty(change.TimeSlots);
+    }
+
+    [Fact]
     public async Task Access_RejectsTooLongUsername()
     {
         var (repo, _, _) = SeedEvent(adminPasswordHash: "hash");

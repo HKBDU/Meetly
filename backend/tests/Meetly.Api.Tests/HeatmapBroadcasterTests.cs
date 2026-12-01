@@ -1,10 +1,9 @@
 using System.Collections.Concurrent;
 using Meetly.API.Hubs;
 using Meetly.API.Realtime;
-using Meetly.Repository.Entity;
-using Meetly.Repository.EventScheduling;
+using Meetly.Service.EventScheduling;
+using Meetly.Service.Realtime;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -41,40 +40,63 @@ public class HeatmapBroadcasterTests
         public void StopApplication() { }
     }
 
-    [Fact]
-    public async Task Schedule_CoalescesBurstIntoSingleBroadcastWithLatestRevision()
-    {
-        var repository = new FakeEventRepository();
-        var entity = new Events
-        {
-            Id = Guid.NewGuid(),
-            ShortCode = "ABC234",
-            DailyStartTime = new TimeOnly(9, 0),
-            DailyEndTime = new TimeOnly(10, 0),
-            AvailableDates = [new EventAvailableDates { DayOfWeek = Repository.Enum.DayOfWeek.Monday }],
-            Revision = 1
-        };
-        repository.Events.Add(entity);
-        var services = new ServiceCollection().AddSingleton<IEventRepository>(repository).BuildServiceProvider();
-        var hub = new RecordingHub();
-        var broadcaster = new HeatmapBroadcaster(services.GetRequiredService<IServiceScopeFactory>(), hub, new Lifetime(), NullLogger<HeatmapBroadcaster>.Instance);
+    private static AvailabilityChange Change(string username, long revision, params string[] startTimes) =>
+        new(username, revision, startTimes.Select(x => new ParticipantTimeSlotResponse(null, DayOfWeek.Monday, x, "10:00")).ToList());
 
-        for (var i = 0; i < 5; i++)
-        {
-            entity.Revision++;
-            broadcaster.Schedule("abc234");
-        }
+    private static T Prop<T>(object target, string name) => (T)target.GetType().GetProperty(name)!.GetValue(target)!;
+
+    private static (RecordingHub Hub, HeatmapBroadcaster Broadcaster) Create()
+    {
+        var hub = new RecordingHub();
+        return (hub, new HeatmapBroadcaster(hub, new Lifetime(), NullLogger<HeatmapBroadcaster>.Instance));
+    }
+
+    [Fact]
+    public async Task Schedule_CoalescesBurstIntoOneMessageWithOnlyTheChangedPeople()
+    {
+        var (hub, broadcaster) = Create();
+
+        broadcaster.Schedule("abc234", Change("An", 2, "09:00"));
+        broadcaster.Schedule("ABC234", Change("Binh", 3, "09:15"));
+        broadcaster.Schedule("ABC234", Change("An", 4, "09:30"));
         await Task.Delay(HeatmapBroadcaster.Window * 3);
 
         var sent = Assert.Single(hub.Sent);
-        Assert.Equal("HeatmapUpdated", sent.Method);
+        Assert.Equal("AvailabilityChanged", sent.Method);
         var payload = sent.Args[0]!;
-        Assert.Equal(6L, payload.GetType().GetProperty("revision")!.GetValue(payload));
+        Assert.Equal("ABC234", Prop<string>(payload, "shortCode"));
+        Assert.Equal(4L, Prop<long>(payload, "revision"));
+        var changes = Prop<IEnumerable<object>>(payload, "changes").ToList();
+        // Mỗi người một mục, giữ bản mới nhất, xếp theo revision
+        Assert.Equal(["Binh", "An"], changes.Select(x => Prop<string>(x, "username")));
+        Assert.Equal([3L, 4L], changes.Select(x => Prop<long>(x, "revision")));
+        var anSlots = Prop<IReadOnlyList<ParticipantTimeSlotResponse>>(changes[1], "timeSlots");
+        Assert.Equal("09:30", Assert.Single(anSlots).StartTime);
+    }
 
-        // Sau khi gửi, lần lưu tiếp theo phải được lên lịch lượt mới
-        entity.Revision++;
-        broadcaster.Schedule("ABC234");
+    [Fact]
+    public async Task Schedule_LateOlderChangeDoesNotReplaceNewerOne()
+    {
+        var (hub, broadcaster) = Create();
+
+        broadcaster.Schedule("ABC234", Change("An", 5, "09:30"));
+        broadcaster.Schedule("ABC234", Change("An", 4, "09:00"));
         await Task.Delay(HeatmapBroadcaster.Window * 3);
+
+        var change = Assert.Single(Prop<IEnumerable<object>>(Assert.Single(hub.Sent).Args[0]!, "changes"));
+        Assert.Equal(5L, Prop<long>(change, "revision"));
+    }
+
+    [Fact]
+    public async Task Schedule_AfterFlushStartsANewMessage()
+    {
+        var (hub, broadcaster) = Create();
+
+        broadcaster.Schedule("ABC234", Change("An", 2));
+        await Task.Delay(HeatmapBroadcaster.Window * 3);
+        broadcaster.Schedule("ABC234", Change("Binh", 3));
+        await Task.Delay(HeatmapBroadcaster.Window * 3);
+
         Assert.Equal(2, hub.Sent.Count);
     }
 }

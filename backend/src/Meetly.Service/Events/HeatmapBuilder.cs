@@ -47,7 +47,8 @@ public static class HeatmapBuilder
             var dayOfWeek = date.DayOfWeek is null ? (DayOfWeek?)null : (DayOfWeek)(int)date.DayOfWeek.Value;
             for (var cell = 0; cell < cellCount; cell++)
             {
-                var participants = names[column, cell]?.Order().ToList() ?? [];
+                // Ghi rõ InvariantCulture để thứ tự không đổi theo máy chạy; client xếp lại y như vậy khi tự dựng lưới
+                var participants = names[column, cell]?.Order(StringComparer.InvariantCulture).ToList() ?? [];
                 result.Add(new HeatmapCellResponse(
                     date.SpecificDate,
                     dayOfWeek,
