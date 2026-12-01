@@ -1,6 +1,7 @@
-import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from "@microsoft/signalr"
+import { HttpTransportType, HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from "@microsoft/signalr"
 
 import { env } from "@/lib/env"
+import { useParticipantStore } from "@/features/participants/store"
 
 /**
  * Giữ 1 `HubConnection` duy nhất cho mỗi `shortCode` (đếm refCount) để các feature
@@ -9,6 +10,10 @@ import { env } from "@/lib/env"
  * Kết nối không bao giờ tự bỏ cuộc: lần mở đầu lỗi (VD server Render đang ngủ) thì thử lại,
  * tự kết nối lại thì thử mãi, lỡ đóng hẳn thì mở lại. Mỗi lần nối lại sau khi đã rớt, các nơi
  * đăng ký `onEventHubResync` được báo để tải lại dữ liệu đã lỡ trong lúc mất kết nối.
+ *
+ * Nối thẳng bằng WebSocket, bỏ bước negotiate: nhanh hơn một lượt gọi mạng và không cần sticky session
+ * khi chạy nhiều instance. Đổi lại không dùng được stateful reconnect (thư viện chỉ bật nó qua negotiate);
+ * tin lỡ trong lúc rớt đã được bù bằng `onEventHubResync`.
  */
 
 type Listener = () => void;
@@ -21,6 +26,22 @@ const RETRY_DELAYS_MS = [0, 2_000, 5_000, 10_000, 20_000, 30_000];
 
 export function retryDelayMs(attempt: number): number {
   return RETRY_DELAYS_MS[Math.min(Math.max(attempt, 0), RETRY_DELAYS_MS.length - 1)];
+}
+
+/** Thời điểm hết hạn (ms) đọc từ claim `exp` của JWT; null nếu không đọc được */
+export function tokenExpiresAtMs(token: string): number | null {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const exp = (JSON.parse(atob(payload)) as { exp?: unknown }).exp;
+    return typeof exp === "number" ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isTokenExpired(token: string, now = Date.now()): boolean {
+  const expiresAt = tokenExpiresAtMs(token);
+  return expiresAt !== null && expiresAt <= now;
 }
 
 export interface ConnectionKeeper {
@@ -112,6 +133,8 @@ export function keepConnected(
 
 interface HubEntry {
   connection: HubConnection;
+  /** Token mới nhất của người đang xem; mỗi lần (nối lại) kết nối đều đọc lại */
+  accessToken: string;
   keeper: ConnectionKeeper;
   refCount: number;
   listeners: Set<Listener>;
@@ -124,8 +147,13 @@ function getOrCreateEntry(shortCode: string, accessToken: string): HubEntry {
   const existing = entries.get(shortCode);
   if (existing) return existing;
 
+  const entry = { accessToken } as HubEntry;
   const connection = new HubConnectionBuilder()
-    .withUrl(env.signalRHubUrl, { accessTokenFactory: () => accessToken })
+    .withUrl(env.signalRHubUrl, {
+      accessTokenFactory: () => tokenFor(entry),
+      skipNegotiation: true,
+      transport: HttpTransportType.WebSockets,
+    })
     // Không trả null nên không bao giờ bỏ cuộc (mặc định bỏ sau 4 lần, khoảng 40 giây)
     .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ({ previousRetryCount }) => retryDelayMs(previousRetryCount) })
     .configureLogging(import.meta.env.DEV ? LogLevel.Warning : LogLevel.Error)
@@ -133,9 +161,25 @@ function getOrCreateEntry(shortCode: string, accessToken: string): HubEntry {
 
   const resyncListeners = new Set<Listener>();
   const keeper = keepConnected(connection, shortCode, () => resyncListeners.forEach((listener) => listener()));
-  const entry: HubEntry = { connection, keeper, refCount: 0, listeners: new Set(), resyncListeners };
+  Object.assign(entry, { connection, keeper, refCount: 0, listeners: new Set(), resyncListeners });
   entries.set(shortCode, entry);
   return entry;
+}
+
+/**
+ * Token cho lần kết nối này. Token đã hết hạn thì server chắc chắn từ chối, và WebSocket không cho
+ * đọc mã 401, nên tự kiểm tra: hết hạn thì đưa về màn định danh như khi REST trả 401 (axios.ts),
+ * thay vì thử lại mãi với token cũ.
+ */
+function tokenFor(entry: HubEntry): string {
+  const token = entry.accessToken;
+  if (isTokenExpired(token)) {
+    const session = useParticipantStore.getState();
+    // Chỉ đá phiên đang dùng đúng token này, không đụng phiên mới hơn
+    if (session.auth?.accessToken === token) session.resetSession();
+    throw new Error("SignalR access token expired");
+  }
+  return token;
 }
 
 // Tab hiện lại hoặc có mạng lại: thử ngay thay vì chờ hết lượt giãn (có thể tới 30 giây)
@@ -167,6 +211,7 @@ export function subscribeEventHubConnection(
   onChange: Listener,
 ): () => void {
   const entry = getOrCreateEntry(shortCode, accessToken);
+  entry.accessToken = accessToken;
   entry.refCount += 1;
   entry.listeners.add(onChange);
   onChange();
