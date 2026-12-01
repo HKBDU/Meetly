@@ -74,7 +74,13 @@ internal sealed class FakeTransaction : IDbContextTransaction
 
 internal sealed class NoopNotifier : IEventRealtimeNotifier
 {
-    public Task NotifyHeatmapUpdatedAsync(string shortCode, long revision, CancellationToken cancellationToken) => Task.CompletedTask;
+    public List<(string ShortCode, AvailabilityChange Change)> AvailabilityChanges { get; } = [];
+
+    public Task NotifyAvailabilityChangedAsync(string shortCode, AvailabilityChange change, CancellationToken cancellationToken)
+    {
+        AvailabilityChanges.Add((shortCode, change));
+        return Task.CompletedTask;
+    }
     public Task NotifyEventUpdatedAsync(string shortCode, long revision, CancellationToken cancellationToken) => Task.CompletedTask;
     public Task NotifyEventFinalizedAsync(string shortCode, FinalizeEventResponse response, CancellationToken cancellationToken) => Task.CompletedTask;
 
