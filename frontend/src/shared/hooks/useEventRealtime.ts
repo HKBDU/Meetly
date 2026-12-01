@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { t } from '@/shared/i18n'
+import { onEventHubResync } from '@/lib/signalr'
 import { useEventHubConnection } from '@/shared/hooks/useEventHubConnection'
 import { eventQueryKey, patchEventCache } from '@/shared/hooks/useEventQuery'
 import { diffActivity, useEventActivity } from '@/shared/lib/eventActivity'
@@ -135,7 +136,12 @@ export function useEventRealtime(shortCode: string, accessToken: string | undefi
     connection.on('EventUpdated', onEventUpdated)
     connection.on('EventFinalized', onEventFinalized)
     connection.on('MeetingUrlUpdated', onMeetingUrlUpdated)
+    // Vừa nối lại sau khi rớt: các bản tin trong lúc mất kết nối đã mất, tải lại event cho khớp
+    const offResync = onEventHubResync(shortCode, () => {
+      void queryClient.invalidateQueries({ queryKey: eventQueryKey(shortCode) })
+    })
     return () => {
+      offResync()
       connection.off('HeatmapUpdated', onHeatmapUpdated)
       connection.off('EventUpdated', onEventUpdated)
       connection.off('EventFinalized', onEventFinalized)
