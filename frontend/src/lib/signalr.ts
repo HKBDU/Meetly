@@ -19,7 +19,7 @@ import { useParticipantStore } from "@/features/participants/store"
 type Listener = () => void;
 
 /** Phần của `HubConnection` mà đoạn quản lý kết nối cần; test truyền bản giả vào */
-export type ManagedConnection = Pick<HubConnection, "state" | "start" | "invoke" | "onreconnected" | "onclose">;
+export type ManagedConnection = Pick<HubConnection, "state" | "start" | "invoke" | "onreconnecting" | "onreconnected" | "onclose">;
 
 /** Chờ trước lần thử thứ `attempt` (0 = lần đầu): giãn dần rồi giữ ở 30 giây */
 const RETRY_DELAYS_MS = [0, 2_000, 5_000, 10_000, 20_000, 30_000];
@@ -54,12 +54,14 @@ export interface ConnectionKeeper {
 /**
  * Mở kết nối, join group, và giữ nó sống. `onResync` chạy mỗi lần nối lại thành công sau khi đã
  * từng kết nối được (không chạy ở lần mở đầu: dữ liệu vừa tải xong, không có gì để bù).
+ * `onLive` báo khi kết nối thông (đã join group) hoặc rớt, để giao diện hiện trạng thái.
  */
 export function keepConnected(
   connection: ManagedConnection,
   shortCode: string,
   onResync: () => void,
   timers: { set: typeof setTimeout; clear: typeof clearTimeout } = { set: setTimeout, clear: clearTimeout },
+  onLive: (live: boolean) => void = () => {},
 ): ConnectionKeeper {
   let disposed = false;
   let attempt = 0;
@@ -99,19 +101,24 @@ export function keepConnected(
     if (disposed) return;
     attempt = 0;
     await join();
+    onLive(true);
     if (connectedOnce) onResync();
     connectedOnce = true;
   }
 
   // Tự kết nối lại xong: group không tự join lại, và các bản tin trong lúc rớt đã mất
+  connection.onreconnecting(() => onLive(false));
   connection.onreconnected(async () => {
     await join();
+    onLive(true);
     onResync();
   });
 
   // Đóng hẳn (server đóng không cho nối lại, hoặc lỗi lạ): mở lại từ đầu, trừ khi chính ta đóng
   connection.onclose(() => {
-    if (!disposed) scheduleRetry();
+    if (disposed) return;
+    onLive(false);
+    scheduleRetry();
   });
 
   void connect();
@@ -137,11 +144,15 @@ interface HubEntry {
   accessToken: string;
   keeper: ConnectionKeeper;
   refCount: number;
+  /** Đã kết nối và join group, đang nhận cập nhật trực tiếp */
+  live: boolean;
   listeners: Set<Listener>;
   resyncListeners: Set<Listener>;
 }
 
 const entries = new Map<string, HubEntry>();
+/** Báo khi trạng thái `live` của bất kỳ event nào đổi; dùng chung để không phụ thuộc thứ tự tạo entry */
+const liveListeners = new Set<Listener>();
 
 function getOrCreateEntry(shortCode: string, accessToken: string): HubEntry {
   const existing = entries.get(shortCode);
@@ -160,8 +171,18 @@ function getOrCreateEntry(shortCode: string, accessToken: string): HubEntry {
     .build();
 
   const resyncListeners = new Set<Listener>();
-  const keeper = keepConnected(connection, shortCode, () => resyncListeners.forEach((listener) => listener()));
-  Object.assign(entry, { connection, keeper, refCount: 0, listeners: new Set(), resyncListeners });
+  const keeper = keepConnected(
+    connection,
+    shortCode,
+    () => resyncListeners.forEach((listener) => listener()),
+    undefined,
+    (live) => {
+      if (entry.live === live) return;
+      entry.live = live;
+      liveListeners.forEach((listener) => listener());
+    },
+  );
+  Object.assign(entry, { connection, keeper, refCount: 0, live: false, listeners: new Set(), resyncListeners });
   entries.set(shortCode, entry);
   return entry;
 }
@@ -196,6 +217,16 @@ export function getEventHubConnection(shortCode: string): HubConnection | null {
   return entries.get(shortCode)?.connection ?? null;
 }
 
+/** `false` khi đang mở kết nối hoặc đã rớt và đang thử lại; `true` khi chưa có kết nối nào (không có gì để báo) */
+export function isEventHubLive(shortCode: string): boolean {
+  return entries.get(shortCode)?.live ?? true;
+}
+
+export function subscribeEventHubLive(listener: Listener): () => void {
+  liveListeners.add(listener);
+  return () => liveListeners.delete(listener);
+}
+
 /** Báo khi kết nối vừa nối lại sau khi rớt, để tải lại dữ liệu đã lỡ. Trả về hàm hủy đăng ký. */
 export function onEventHubResync(shortCode: string, listener: Listener): () => void {
   const entry = entries.get(shortCode);
@@ -222,6 +253,7 @@ export function subscribeEventHubConnection(
     if (entry.refCount > 0) return;
 
     entries.delete(shortCode);
+    liveListeners.forEach((listener) => listener());
     entry.keeper.dispose();
     const leave =
       entry.connection.state === HubConnectionState.Connected

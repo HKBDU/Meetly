@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getMyParticipant } from '@/shared/api/events'
 import { BusyImportDraftActions, BusyImportDraftNotice } from '@/features/participants/components/BusyImportDraftBar'
 import { EventInfoBar } from '@/features/participants/components/EventInfoBar'
+import { RealtimeStatus } from '@/shared/components/RealtimeStatus'
 import { PersonalScheduleGrid } from '@/features/participants/components/PersonalScheduleGrid'
 import { ScheduleActionsBar } from '@/features/participants/components/ScheduleActionsBar'
 import { googleCalendarTokenProvider } from '@/features/participants/googleFreeBusy'
@@ -47,6 +48,7 @@ export function MySchedulePage() {
   return (
     <div className="flex flex-col">
       <EventInfoBar event={event} locked={grid.isLocked} />
+      <RealtimeStatus shortCode={event.shortCode} />
       {needsSlots && me.error ? (
         <p role="alert" className="p-8 text-center text-sm text-muted-foreground">
           {me.error.message}

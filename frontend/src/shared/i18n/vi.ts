@@ -459,4 +459,6 @@ export const vi: Record<RequiredKey, string> = {
   'final.copyTime': 'Chép giờ',
   'realtime.finalized': 'Người tổ chức đã chốt giờ họp.',
   'realtime.finalizedDesc': 'Lịch đã bị khoá và không thể chỉnh sửa nữa.',
+  'realtime.reconnecting': 'Đang kết nối lại…',
+  'realtime.reconnectingDesc': 'Lịch có thể chưa phải mới nhất.',
 }

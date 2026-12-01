@@ -459,6 +459,8 @@ export const en = {
   'final.copyTime': 'Copy time',
   'realtime.finalized': 'The host has finalized the meeting time.',
   'realtime.finalizedDesc': 'Schedules are now locked and can no longer be edited.',
+  'realtime.reconnecting': 'Reconnecting…',
+  'realtime.reconnectingDesc': 'The schedule may be out of date.',
 } as const
 
 export type MessageKey = keyof typeof en

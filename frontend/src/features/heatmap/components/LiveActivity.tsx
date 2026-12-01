@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
+import { useRealtimeLost } from '@/shared/hooks/useRealtimeLost'
 import { useT } from '@/shared/i18n'
 import { useEventActivity } from '@/shared/lib/eventActivity'
 import type { Participant } from '@/shared/types'
@@ -30,6 +31,7 @@ interface LiveActivityProps {
 export function LiveActivity({ shortCode, participants, currentUsername }: LiveActivityProps) {
   const t = useT()
   const items = useEventActivity((state) => state.items)
+  const lost = useRealtimeLost(shortCode)
   const [now, setNow] = useState(() => Date.now())
 
   const recent = items.filter(
@@ -87,11 +89,23 @@ export function LiveActivity({ shortCode, participants, currentUsername }: LiveA
       </div>
       <p aria-live="polite" className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="relative flex size-2 shrink-0">
-          {latest && <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand/60 motion-reduce:animate-none" />}
-          <span className={cn('relative size-2 rounded-full', latest ? 'bg-brand' : 'bg-brand/40')} />
+          {(latest || lost) && (
+            <span
+              className={cn(
+                'absolute inline-flex size-full animate-ping rounded-full motion-reduce:animate-none',
+                lost ? 'bg-amber-500/60' : 'bg-brand/60',
+              )}
+            />
+          )}
+          <span className={cn('relative size-2 rounded-full', lost ? 'bg-amber-500' : latest ? 'bg-brand' : 'bg-brand/40')} />
         </span>
-        <span key={latest?.id ?? 'idle'} className="truncate duration-300 animate-in fade-in">
-          {latest ? t(`activity.${latest.kind}`, { name: latest.name }) : t('activity.live')}
+        {/* Mất kết nối thì không được ghi "đang cập nhật trực tiếp" */}
+        <span key={lost ? 'lost' : (latest?.id ?? 'idle')} className="truncate duration-300 animate-in fade-in">
+          {lost
+            ? `${t('realtime.reconnecting')} ${t('realtime.reconnectingDesc')}`
+            : latest
+              ? t(`activity.${latest.kind}`, { name: latest.name })
+              : t('activity.live')}
         </span>
       </p>
     </div>
