@@ -72,7 +72,8 @@ export function BestTimesPanel({
     onMustIncludeChange(mustInclude.includes(name) ? mustInclude.filter((item) => item !== name) : [...mustInclude, name])
 
   return (
-    <section aria-labelledby="best-times-heading" className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+    // Desktop: khung nằm trong cột dính có chiều cao giới hạn; tiêu đề và bộ lọc đứng yên, chỉ danh sách khung giờ cuộn
+    <section aria-labelledby="best-times-heading" className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5 lg:flex lg:max-h-full lg:min-h-0 lg:flex-col lg:overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id="best-times-heading" className="flex items-center gap-2 font-medium whitespace-nowrap">
           <Sparkles className="size-4 text-brand" aria-hidden="true" />
@@ -131,7 +132,7 @@ export function BestTimesPanel({
           {/* Mobile: thẻ cuộn ngang; desktop: danh sách dọc */}
           <ol
             aria-label={t('best.ranked')}
-            className="-mx-4 mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5 lg:mx-0 lg:grid lg:overflow-visible lg:px-0 lg:pb-0"
+            className="-mx-4 mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5 lg:mx-0 lg:grid lg:min-h-28 lg:snap-none lg:overflow-x-visible lg:overflow-y-auto lg:overscroll-contain lg:px-0 lg:pb-0"
           >
             {times.map((slot, index) => {
               const key = rankedKey(slot)

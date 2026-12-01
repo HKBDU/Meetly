@@ -45,6 +45,12 @@ export interface EventDetail {
   heatmapGrid: HeatmapCellData[]
   finalSchedule: FinalSchedule | null
   meetingUrl: string | null
+  /**
+   * Chỉ có ở client, do realtime ghi (`AvailabilityChanged`): revision của lần tải event mà lưới đang dựa vào,
+   * và revision lần cuối áp lịch của từng người. Tải lại event thì mất, nghĩa là lưới lại khớp hẳn với server.
+   */
+  snapshotRevision?: number
+  liveRevisions?: Record<string, number>
 }
 
 /** Phần event mà admin sửa được qua `PUT /events/{shortCode}` */

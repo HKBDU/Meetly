@@ -34,8 +34,8 @@ export interface CellDetails {
   dayLabel: string
   startTime: string
   endTime: string
+  /** Đọc từ lưới hiện tại mỗi lần render, nên tự đổi khi realtime cập nhật */
   availableNames: string[]
-  count: number
 }
 
 export interface HeatmapPageProps {
@@ -58,6 +58,8 @@ export interface AvailabilityDetailsProps {
   highlighted: string[]
   onMouseEnter?: () => void
   onMouseLeave?: () => void
+  /** Bỏ ô đang xem (cả khi đã ghim bằng cách bấm/chạm) */
+  onClose?: () => void
 }
 
 export interface ScheduleControlsProps {
