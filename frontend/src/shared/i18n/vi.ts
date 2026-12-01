@@ -305,6 +305,10 @@ export const vi: Record<RequiredKey, string> = {
 
   // Lưới thời gian
   'grid.time': 'Giờ',
+  'holiday.christmasEve': 'Đêm Giáng sinh',
+  'holiday.christmas': 'Giáng sinh',
+  'holiday.newYearsEve': 'Giao thừa',
+  'holiday.newYear': 'Năm mới',
   'tz.viewer': 'Giờ của tôi',
   'tz.event': 'Giờ sự kiện',
   'tz.change': 'Múi giờ hiển thị',
@@ -453,6 +457,7 @@ export const vi: Record<RequiredKey, string> = {
   'finalize.invalid': 'Khoảng giờ đã chọn không hợp lệ.',
   'finalize.badResponse': 'Phản hồi lịch chốt không hợp lệ.',
   'finalize.success': 'Đã chốt lịch họp. Sự kiện giờ chỉ xem được.',
+  'finalize.successXmas': 'Đã chốt lịch họp, sự kiện giờ chỉ xem được. Giáng sinh vui vẻ!',
   'final.copied': 'Đã chép giờ họp đã chốt.',
   'final.copyFailed': 'Không chép được giờ họp đã chốt.',
   'final.title': 'Lịch đã chốt',
