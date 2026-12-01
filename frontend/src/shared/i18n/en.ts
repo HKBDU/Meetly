@@ -305,6 +305,10 @@ export const en = {
 
   // Lưới thời gian
   'grid.time': 'Time',
+  'holiday.christmasEve': 'Christmas Eve',
+  'holiday.christmas': 'Christmas',
+  'holiday.newYearsEve': "New Year's Eve",
+  'holiday.newYear': "New Year's Day",
   'tz.viewer': 'My time',
   'tz.event': 'Event time',
   'tz.change': 'Display time zone',
@@ -453,6 +457,7 @@ export const en = {
   'finalize.invalid': 'The selected time range is invalid.',
   'finalize.badResponse': 'The final schedule response is invalid.',
   'finalize.success': 'Meeting finalized. This event is now read-only.',
+  'finalize.successXmas': 'Meeting finalized. This event is now read-only. Merry Christmas!',
   'final.copied': 'Final meeting time copied.',
   'final.copyFailed': 'Unable to copy the final meeting time.',
   'final.title': 'Finalized schedule',

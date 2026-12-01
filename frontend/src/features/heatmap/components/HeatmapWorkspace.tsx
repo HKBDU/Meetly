@@ -5,7 +5,9 @@ import { formatDate } from '@/lib/date-time'
 import { columnKey, formatDay } from '@/shared/grid/model'
 import { useTimeView } from '@/shared/grid/time-view'
 import { formatUtcOffset } from '@/shared/grid/viewer-grid'
+import { celebrateWithSnow } from '@/shared/lib/celebrate'
 import { t } from '@/shared/i18n'
+import { useChristmas } from '@/shared/lib/season'
 import type { FinalSchedule } from '@/shared/types'
 import { isValidSchedule, normalizeSelection } from '../selection'
 import {
@@ -41,6 +43,7 @@ export function HeatmapWorkspace({
   // Chỉ nhớ ô đang xem; ai rảnh ở ô đó thì tra từ lưới hiện tại lúc render (tránh giữ danh sách cũ khi realtime đổi)
   const [inspected, setInspected] = useState<{ point: SelectedCell } | null>(null)
   const view = useTimeView()
+  const christmas = useChristmas().active
   const pinned = useRef(false)
   const [mode, setMode] = useState<HeatmapSelectionMode>(HeatmapSelectionMode.View)
   const [selected, setSelected] = useState<FinalSchedule | null>(null)
@@ -189,7 +192,8 @@ export function HeatmapWorkspace({
       }
       setDialogOpen(false)
       cancelSelection()
-      toast.success(t('finalize.success'))
+      toast.success(t(christmas ? 'finalize.successXmas' : 'finalize.success'))
+      celebrateWithSnow()
     } catch (failure) {
       if (active.current) {
         toast.error(failure instanceof Error ? failure.message : t('api.finalize'))

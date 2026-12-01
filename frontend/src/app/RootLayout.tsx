@@ -1,6 +1,6 @@
 import { Outlet, ScrollRestoration, useMatch, useNavigation } from 'react-router-dom'
 
-import { Snowfall } from '@/shared/components/Christmas'
+import { Snowfall, SnowBurst } from '@/shared/components/Christmas'
 import { AppFooter, AppHeader } from '@/shared/layouts'
 import { useChristmas } from '@/shared/lib/season'
 import { useServerStatus } from '@/shared/lib/serverStatus'
@@ -25,6 +25,7 @@ export function RootLayout() {
         </div>
       )}
       {snowing && <Snowfall />}
+      {christmas && <SnowBurst />}
       <AppHeader />
       {/* `main` cao tối thiểu 1 viewport nên footer chỉ lộ khi cuộn */}
       <main className="min-h-dvh">
