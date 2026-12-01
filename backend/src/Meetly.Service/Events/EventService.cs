@@ -34,21 +34,27 @@ public sealed class EventService(
         var adminName = Text(request.Admin.Username, "admin.username", InputLimits.UsernameMaxLength);
         // Admin bắt buộc có mật khẩu: nếu không, ai biết tên admin cũng lấy được token admin qua /participants/access
         var adminPassword = Password(request.Admin.Password, "admin.password", required: true)!;
+        var granularity = request.Granularity?.ToLowerInvariant() switch
+        {
+            "hours" => EventGranularity.Hours,
+            "days" when request.EventType == (int)EventType.Dates => EventGranularity.Days,
+            "days" => throw new EventException(422, "Day-based events require specific dates."),
+            _ => throw new EventException(422, "granularity must be hours or days.")
+        };
         var code = await NewCode(cancellationToken);
         var entity = new Events
         {
             Id = Guid.NewGuid(),
             Title = title,
             EventType = (EventType)request.EventType,
+            Granularity = granularity,
             ShortCode = code,
             URL = appOptions.Value.EventUrl(code),
             TimeZone = NormalizeTimeZone(request.TimeZone),
-            DailyStartTime = request.DailyStartTime,
-            DailyEndTime = request.DailyEndTime,
             AvailableDates = ParseCreateDates(request),
             CreatedAt = DateTimeOffset.UtcNow
         };
-        ValidateHours(entity);
+        SetDailyHours(entity, request.DailyStartTime, request.DailyEndTime);
         var admin = new EventParticipants
         {
             Id = Guid.NewGuid(),
@@ -121,7 +127,8 @@ public sealed class EventService(
             ExpiresAt = access.ExpiresAt,
             EventStatus = (int)entity.Status,
             Revision = entity.Revision,
-            TimeSlots = participant.TimeSlots.Select(ToParticipantSlot).ToList()
+            TimeSlots = participant.TimeSlots.Select(ToParticipantSlot).ToList(),
+            AvailableDays = participant.DayVotes.Select(x => x.Date).Order().ToList()
         };
     }
 
@@ -139,6 +146,7 @@ public sealed class EventService(
             Username = participant.Username,
             IsAdmin = participant.IsAdmin,
             TimeSlots = participant.TimeSlots.Select(ToParticipantSlot).ToList(),
+            AvailableDays = participant.DayVotes.Select(x => x.Date).Order().ToList(),
             EventStatus = (int)entity.Status,
             Revision = entity.Revision
         };
@@ -151,32 +159,64 @@ public sealed class EventService(
         if (entity.Status != EventStatus.Open) throw new EventException(409, "Event is already finalized.");
         // Kiểm tra link trước khi đụng vào entity: link sai thì trả 422 và event vẫn Open
         var meetingUrl = NormalizeMeetingUrl(request.MeetingUrl);
-        SetFinalTime(entity, request);
+        var slots = BuildFinalSlots(entity, request);
+        var previousRevision = entity.Revision;
+        var snapshot = entity;
 
         await using (var transaction = await repository.BeginTransactionAsync(cancellationToken))
         {
             // Chặn race với participant đang lưu lịch: sau dòng này mọi lần lưu mới đều thấy Status != Open
             await BumpRevisionAsync(entity, cancellationToken);
+            if (entity.Revision != previousRevision + 1)
+            {
+                snapshot = await repository.GetReadOnlyAsync(entity.ShortCode, cancellationToken)
+                    ?? throw new EventException(404, "Event not found.");
+                slots = BuildFinalSlots(snapshot, request);
+            }
+            repository.AddFinalSlots(entity, slots);
+            var first = slots[0];
+            if (first.StartTime is not null)
+            {
+                entity.FinalDate = first.StartDate;
+                entity.FinalDayOfWeek = first.DayOfWeek;
+                entity.FinalStartTime = first.StartTime;
+                entity.FinalEndTime = first.EndTime;
+            }
             entity.Status = EventStatus.Finalized;
             // Không gửi link thì giữ link admin đã gắn trước khi chốt (PUT /meeting-url)
-            if (meetingUrl is not null) entity.MeetingUrl = meetingUrl;
+            entity.MeetingUrl = meetingUrl ?? snapshot.MeetingUrl;
             await repository.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
         shortCode = entity.ShortCode;
-        var response = new FinalizeEventResponse((int)entity.Status, ToFinalSchedule(entity), entity.Revision, entity.MeetingUrl);
+        var response = new FinalizeEventResponse((int)entity.Status, ToFinalSchedule(slots[0]), entity.Revision, entity.MeetingUrl)
+        {
+            FinalSlots = slots.Select(ToFinalSlot).ToList()
+        };
         await notifier.NotifyEventFinalizedAsync(shortCode, response, cancellationToken);
 
         // Gửi nền (có retry): lỗi email không được làm hỏng việc chốt lịch, cũng không bắt admin chờ
         var recipients = await repository.GetEmailsAsync(entity.Id, cancellationToken);
         if (recipients.Count > 0)
         {
-            var (googleCalendarUrl, attachments) = BuildCalendarExtras(entity);
+            // Use the configuration read under the lock if an edit committed before this finalization.
+            snapshot.Status = entity.Status;
+            snapshot.FinalSlots = entity.FinalSlots;
+            snapshot.MeetingUrl = entity.MeetingUrl;
+            var (googleCalendarUrls, attachments) = BuildCalendarExtras(snapshot);
             var message = new EmailMessage(
                 recipients,
-                FinalizedEmailTemplate.Subject(entity.Title),
-                BuildFinalizedEmail(entity, response, googleCalendarUrl, attachments.Count > 0),
+                FinalizedEmailTemplate.Subject(snapshot.Title),
+                FinalizedEmailTemplate.Render(new FinalizedEmailModel(
+                    snapshot.Title,
+                    response.FinalSlots,
+                    snapshot.Participants.Count,
+                    appOptions.Value.EventUrl(shortCode),
+                    appOptions.Value.FrontendBaseUrl,
+                    googleCalendarUrls,
+                    attachments.Count > 0,
+                    snapshot.MeetingUrl)),
                 attachments);
             if (!emailQueue.Enqueue(message))
                 logger.LogError("Could not queue finalized event email for {ShortCode}", shortCode);
@@ -212,31 +252,31 @@ public sealed class EventService(
     {
         var entity = await repository.GetReadOnlyAsync(NormalizeCode(shortCode), cancellationToken)
             ?? throw new EventException(404, "Event not found.");
-        var invite = CalendarInviteBuilder.FromEvent(entity, appOptions.Value.EventUrl(entity.ShortCode), DateTimeOffset.UtcNow)
-            ?? throw new EventException(409, "Event is not finalized yet.");
-        return new CalendarFileResponse($"meetly-{entity.ShortCode}.ics", CalendarInviteBuilder.ToIcs(invite, DateTimeOffset.UtcNow));
+        var now = DateTimeOffset.UtcNow;
+        var invites = CalendarInviteBuilder.FromEvent(entity, appOptions.Value.EventUrl(entity.ShortCode), now);
+        if (invites.Count == 0) throw new EventException(409, "Event is not finalized yet.");
+        return new CalendarFileResponse($"meetly-{entity.ShortCode}.ics", CalendarInviteBuilder.ToIcs(invites, now));
     }
 
     /// <summary>
     /// Link Google Calendar và file invite.ics cho email đã chốt. Lỗi ở đây chỉ làm email thiếu phần lịch,
     /// không được chặn việc gửi email.
     /// </summary>
-    private (string? GoogleCalendarUrl, IReadOnlyList<EmailAttachment> Attachments) BuildCalendarExtras(Events entity)
+    private (IReadOnlyList<string> GoogleCalendarUrls, IReadOnlyList<EmailAttachment> Attachments) BuildCalendarExtras(Events entity)
     {
         try
         {
             var now = DateTimeOffset.UtcNow;
-            var invite = CalendarInviteBuilder.FromEvent(entity, appOptions.Value.EventUrl(entity.ShortCode), now);
-            if (invite is null)
-                return (null, []);
+            var invites = CalendarInviteBuilder.FromEvent(entity, appOptions.Value.EventUrl(entity.ShortCode), now);
+            if (invites.Count == 0) return ([], []);
             return (
-                CalendarInviteBuilder.GoogleCalendarUrl(invite),
-                [new EmailAttachment("invite.ics", Encoding.UTF8.GetBytes(CalendarInviteBuilder.ToIcs(invite, now)))]);
+                invites.Select(CalendarInviteBuilder.GoogleCalendarUrl).ToList(),
+                [new EmailAttachment("invite.ics", Encoding.UTF8.GetBytes(CalendarInviteBuilder.ToIcs(invites, now)))]);
         }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Could not build calendar invite for {ShortCode}", entity.ShortCode);
-            return (null, []);
+            return ([], []);
         }
     }
 
@@ -248,14 +288,14 @@ public sealed class EventService(
 
         entity.Title = Text(request.Title, "title", InputLimits.TitleMaxLength);
         entity.EventType = (EventType)request.EventType;
-        entity.DailyStartTime = request.DailyStartTime;
-        entity.DailyEndTime = request.DailyEndTime;
-        ValidateHours(entity);
+        if (entity.Granularity == EventGranularity.Days && entity.EventType != EventType.Dates)
+            throw new EventException(422, "Day-based events require specific dates.");
+        SetDailyHours(entity, request.DailyStartTime, request.DailyEndTime);
         var dates = ParseUpdateDates(request);
 
         await using var transaction = await repository.BeginTransactionAsync(cancellationToken);
         await BumpRevisionAsync(entity, cancellationToken);
-        repository.ReplaceAvailableDates(entity, dates);
+        await repository.ReplaceAvailableDatesAsync(entity, dates, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -329,6 +369,7 @@ public sealed class EventService(
         ShortCode = entity.ShortCode,
         Url = appOptions.Value.EventUrl(entity.ShortCode),
         EventType = (int)entity.EventType,
+        Granularity = entity.Granularity == EventGranularity.Days ? "days" : "hours",
         TimeZone = entity.TimeZone,
         AvailableDates = entity.AvailableDates.Where(x => x.SpecificDate.HasValue).Select(x => x.SpecificDate!.Value).ToList(),
         AvailableWeekdays = entity.AvailableDates.Where(x => x.DayOfWeek.HasValue).Select(x => (System.DayOfWeek)(int)x.DayOfWeek!.Value).ToList(),
@@ -338,33 +379,20 @@ public sealed class EventService(
         Revision = entity.Revision,
         Participants = entity.Participants.Select(x => new EventParticipantResponse(x.Username)).ToList(),
         HeatmapGrid = HeatmapBuilder.Build(entity),
-        FinalSchedule = entity.Status == EventStatus.Finalized ? ToFinalSchedule(entity) : null,
+        DayHeatmap = HeatmapBuilder.BuildDays(entity),
+        FinalSlots = entity.GetFinalSlots().Select(ToFinalSlot).ToList(),
+        FinalSchedule = ToFinalSchedule(entity.GetFinalSlots().FirstOrDefault()),
         MeetingUrl = entity.MeetingUrl
     };
 
-    private static FinalScheduleResponse ToFinalSchedule(Events entity) => new(
-        entity.EventType == EventType.Dates ? entity.FinalDate?.ToString("yyyy-MM-dd") : null,
-        entity.EventType == EventType.Weekdays ? (int?)entity.FinalDayOfWeek : null,
-        Format(entity.FinalStartTime!.Value),
-        Format(entity.FinalEndTime!.Value));
+    private static FinalScheduleResponse? ToFinalSchedule(FinalSlots? slot) =>
+        slot is { StartTime: { } start, EndTime: { } end }
+            ? new(slot.StartDate?.ToString("yyyy-MM-dd"), (int?)slot.DayOfWeek, Format(start), Format(end))
+            : null;
 
-    private string BuildFinalizedEmail(Events entity, FinalizeEventResponse response, string? googleCalendarUrl, bool hasCalendarAttachment)
-    {
-        var schedule = response.FinalSchedule;
-        return FinalizedEmailTemplate.Render(new FinalizedEmailModel(
-            entity.Title,
-            schedule.SpecificDate,
-            schedule.DayOfWeek,
-            schedule.StartTime,
-            schedule.EndTime,
-            entity.Participants.Count,
-            appOptions.Value.EventUrl(entity.ShortCode),
-            appOptions.Value.FrontendBaseUrl,
-            googleCalendarUrl,
-            hasCalendarAttachment,
-            entity.MeetingUrl));
-    }
-
+    private static FinalSlotResponse ToFinalSlot(FinalSlots slot) => new(
+        slot.Id, slot.Order, slot.IsBackup ? "backup" : "main", slot.StartDate, slot.EndDate,
+        (int?)slot.DayOfWeek, slot.StartTime?.ToString("HH:mm"), slot.EndTime?.ToString("HH:mm"));
 
     private static ParticipantTimeSlotResponse ToParticipantSlot(TimeSlots slot) => new(slot.SpecificDate, slot.DayOfWeek is null ? null : (System.DayOfWeek)(int)slot.DayOfWeek.Value, Format(slot.StartTime), Format(slot.EndTime));
     private static void RequireAdmin(Events entity, ClaimsPrincipal user)
@@ -372,39 +400,78 @@ public sealed class EventService(
         var value = user.FindFirstValue("participantId");
         if (!Guid.TryParse(value, out var id) || !entity.Participants.Any(x => x.Id == id && x.IsAdmin)) throw new EventException(403, "Admin access is required.");
     }
-    private static void SetFinalTime(Events entity, FinalizeEventRequest request)
+    private static List<FinalSlots> BuildFinalSlots(Events entity, FinalizeEventRequest request)
     {
-        if (request.StartTime >= request.EndTime)
-            throw new EventException(422, "startTime must be before endTime.");
-        if (!InputLimits.IsOnSlotBoundary(request.StartTime) || !InputLimits.IsOnSlotBoundary(request.EndTime))
-            throw new EventException(422, $"Final time must be on {InputLimits.SlotMinutes}-minute steps.");
-        if (request.StartTime < entity.DailyStartTime || request.EndTime > entity.DailyEndTime)
-            throw new EventException(422, "Final time is outside the event hours.");
+        var allDay = entity.Granularity == EventGranularity.Days;
+        var mode = request.Mode ?? "series";
+        if (mode is not ("series" or "backup") || (allDay && mode == "backup"))
+            throw new EventException(422, "Invalid finalization mode for this event.");
+        var hasLegacyFields = request.SpecificDate is not null || request.DayOfWeek is not null ||
+            request.StartTime is not null || request.EndTime is not null;
+        if (request.Slots is not null && hasLegacyFields)
+            throw new EventException(422, "Send slots or the legacy schedule fields, not both.");
+        var inputs = request.Slots ??
+            [new(request.SpecificDate, request.SpecificDate, request.DayOfWeek, request.StartTime, request.EndTime)];
+        if (inputs.Count is < 1 or > InputLimits.MaxFinalSlots)
+            throw new EventException(422, $"Finalization requires 1-{InputLimits.MaxFinalSlots} slots.");
 
-        if (entity.EventType == EventType.Dates)
+        var slots = new List<FinalSlots>(inputs.Count);
+        foreach (var input in inputs)
         {
-            if (request.SpecificDate is null || request.DayOfWeek is not null)
-                throw new EventException(422, "Dates event requires specificDate only.");
-            if (!entity.AvailableDates.Any(x => x.SpecificDate == request.SpecificDate))
-                throw new EventException(422, "specificDate does not belong to the event.");
+            if (input is null) throw new EventException(422, "A slot cannot be null.");
+            ValidateFinalSlot(entity, input, allDay);
+            var weekday = (Meetly.Repository.Enum.DayOfWeek?)input.DayOfWeek;
+            var overlaps = slots.Any(slot => allDay
+                ? slot.StartDate <= input.EndDate && input.StartDate <= slot.EndDate
+                : slot.StartDate == input.StartDate && slot.DayOfWeek == weekday &&
+                  slot.StartTime < input.EndTime && input.StartTime < slot.EndTime);
+            if (overlaps) throw new EventException(422, "Final slots cannot overlap.");
+            slots.Add(new FinalSlots
+            {
+                Id = Guid.NewGuid(),
+                EventId = entity.Id,
+                Order = slots.Count + 1,
+                IsBackup = mode == "backup" && slots.Count > 0,
+                StartDate = input.StartDate,
+                EndDate = input.EndDate,
+                DayOfWeek = weekday,
+                StartTime = input.StartTime,
+                EndTime = input.EndTime
+            });
+        }
+        return slots;
+    }
 
-            entity.FinalDate = request.SpecificDate;
-            entity.FinalDayOfWeek = null;
+    private static void ValidateFinalSlot(Events entity, FinalSlotRequest slot, bool allDay)
+    {
+        if (allDay)
+        {
+            if (slot.StartTime is not null || slot.EndTime is not null)
+                throw new EventException(422, "Day-based slots cannot contain times.");
         }
         else
         {
-            if (request.SpecificDate is not null || request.DayOfWeek is null || request.DayOfWeek is < 0 or > 6)
-                throw new EventException(422, "Weekdays event requires a valid dayOfWeek only.");
-            var day = (Meetly.Repository.Enum.DayOfWeek)request.DayOfWeek.Value;
-            if (!entity.AvailableDates.Any(x => x.DayOfWeek == day))
-                throw new EventException(422, "dayOfWeek does not belong to the event.");
-
-            entity.FinalDate = null;
-            entity.FinalDayOfWeek = day;
+            if (slot.StartTime is not { } start || slot.EndTime is not { } end || start >= end)
+                throw new EventException(422, "startTime must be before endTime.");
+            if (!InputLimits.IsOnSlotBoundary(start) || !InputLimits.IsOnSlotBoundary(end))
+                throw new EventException(422, $"Final time must be on {InputLimits.SlotMinutes}-minute steps.");
+            if (start < entity.DailyStartTime || end > entity.DailyEndTime)
+                throw new EventException(422, "Final time is outside the event hours.");
         }
 
-        entity.FinalStartTime = request.StartTime;
-        entity.FinalEndTime = request.EndTime;
+        if (entity.EventType == EventType.Dates)
+        {
+            if (slot.DayOfWeek is not null || slot.StartDate is not { } first || slot.EndDate is not { } last ||
+                first > last || (allDay ? last == DateOnly.MaxValue : first != last))
+                throw new EventException(422, "Invalid date range for this event.");
+            if (entity.AvailableDates.Count(x => x.SpecificDate >= first && x.SpecificDate <= last) != last.DayNumber - first.DayNumber + 1)
+                throw new EventException(422, "All selected dates must belong to the event.");
+            return;
+        }
+
+        if (allDay || slot.StartDate is not null || slot.EndDate is not null || slot.DayOfWeek is not (>= 0 and <= 6) ||
+            !entity.AvailableDates.Any(x => (int?)x.DayOfWeek == slot.DayOfWeek))
+            throw new EventException(422, "Select a weekday that belongs to the event.");
     }
     private static string Format(TimeOnly time) => time.ToString("HH:mm");
 
@@ -457,11 +524,19 @@ public sealed class EventService(
             throw new EventException(422, $"{name} must be {InputLimits.PasswordMinLength}-{InputLimits.PasswordMaxLength} characters.");
         return value;
     }
-    private static void ValidateHours(Events entity)
+    private static void SetDailyHours(Events entity, TimeOnly start, TimeOnly end)
     {
-        if (entity.DailyStartTime >= entity.DailyEndTime) throw new EventException(422, "dailyStartTime must be before dailyEndTime.");
-        if (!InputLimits.IsOnSlotBoundary(entity.DailyStartTime) || !InputLimits.IsOnSlotBoundary(entity.DailyEndTime))
+        if (entity.Granularity == EventGranularity.Days)
+        {
+            // Keep the legacy daily-hour columns valid. Day voting ignores them.
+            start = TimeOnly.MinValue;
+            end = start.AddMinutes(InputLimits.SlotMinutes);
+        }
+        if (start >= end) throw new EventException(422, "dailyStartTime must be before dailyEndTime.");
+        if (!InputLimits.IsOnSlotBoundary(start) || !InputLimits.IsOnSlotBoundary(end))
             throw new EventException(422, $"Daily times must be on {InputLimits.SlotMinutes}-minute steps.");
+        entity.DailyStartTime = start;
+        entity.DailyEndTime = end;
     }
     private static void Verify(EventParticipants participant, string? password)
     {

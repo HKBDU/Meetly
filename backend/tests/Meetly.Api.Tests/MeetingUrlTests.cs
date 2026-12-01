@@ -242,8 +242,8 @@ public class MeetingUrlTests
         var (_, with, _, _) = Seed(EventStatus.Finalized, MeetUrl);
         var (_, without, _, _) = Seed(EventStatus.Finalized);
 
-        var withIcs = CalendarInviteBuilder.ToIcs(CalendarInviteBuilder.FromEvent(with, "https://app.test/e/ABC234", Now)!, Now);
-        var withoutIcs = CalendarInviteBuilder.ToIcs(CalendarInviteBuilder.FromEvent(without, "https://app.test/e/ABC234", Now)!, Now);
+        var withIcs = CalendarInviteBuilder.ToIcs(CalendarInviteBuilder.FromEvent(with, "https://app.test/e/ABC234", Now), Now);
+        var withoutIcs = CalendarInviteBuilder.ToIcs(CalendarInviteBuilder.FromEvent(without, "https://app.test/e/ABC234", Now), Now);
 
         Assert.Contains($"LOCATION:{MeetUrl}\r\n", withIcs);
         Assert.Contains($"Link cuộc họp: {MeetUrl}", withIcs.Replace("\r\n ", ""));
@@ -257,8 +257,8 @@ public class MeetingUrlTests
         var (_, with, _, _) = Seed(EventStatus.Finalized, MeetUrl);
         var (_, without, _, _) = Seed(EventStatus.Finalized);
 
-        var withUrl = CalendarInviteBuilder.GoogleCalendarUrl(CalendarInviteBuilder.FromEvent(with, "https://app.test/e/ABC234", Now)!);
-        var withoutUrl = CalendarInviteBuilder.GoogleCalendarUrl(CalendarInviteBuilder.FromEvent(without, "https://app.test/e/ABC234", Now)!);
+        var withUrl = CalendarInviteBuilder.GoogleCalendarUrl(Assert.Single(CalendarInviteBuilder.FromEvent(with, "https://app.test/e/ABC234", Now)));
+        var withoutUrl = CalendarInviteBuilder.GoogleCalendarUrl(Assert.Single(CalendarInviteBuilder.FromEvent(without, "https://app.test/e/ABC234", Now)));
 
         Assert.Contains($"&location={Uri.EscapeDataString(MeetUrl)}", withUrl);
         Assert.DoesNotContain("location=", withoutUrl);
@@ -268,7 +268,8 @@ public class MeetingUrlTests
     public void EmailTemplate_ShowsJoinButton_OnlyWithMeetingUrl()
     {
         FinalizedEmailModel Model(string? meetingUrl) => new(
-            "Sync", "2026-12-02", null, "09:45", "11:15", 3, "https://app.test/e/ABC234", "https://app.test", null, false, meetingUrl);
+            "Sync", [new(Guid.Empty, 1, "main", new DateOnly(2026, 12, 2), new DateOnly(2026, 12, 2), null, "09:45", "11:15")],
+            3, "https://app.test/e/ABC234", "https://app.test", MeetingUrl: meetingUrl);
 
         var with = FinalizedEmailTemplate.Render(Model("https://zoom.us/j/1?pwd=a&b=c"));
         var without = FinalizedEmailTemplate.Render(Model(null));

@@ -1,5 +1,7 @@
 using Meetly.Repository.Entity;
+using Meetly.Repository.Enum;
 using Meetly.Service.Common;
+using DayOfWeek = System.DayOfWeek;
 
 namespace Meetly.Service.EventScheduling;
 
@@ -11,6 +13,7 @@ public static class HeatmapBuilder
 {
     public static List<HeatmapCellResponse> Build(Events entity)
     {
+        if (entity.Granularity == EventGranularity.Days) return [];
         var start = entity.DailyStartTime;
         var end = entity.DailyEndTime;
         var totalMinutes = (int)(end.ToTimeSpan() - start.ToTimeSpan()).TotalMinutes;
@@ -58,6 +61,20 @@ public static class HeatmapBuilder
         }
 
         return result;
+    }
+
+    public static List<DayHeatmapCellResponse> BuildDays(Events entity)
+    {
+        if (entity.Granularity != EventGranularity.Days) return [];
+
+        var votes = entity.Participants.SelectMany(participant =>
+            participant.DayVotes.Select(vote => (vote.Date, participant.Username)))
+            .ToLookup(x => x.Date, x => x.Username);
+        return entity.AvailableDates.Select(x => x.SpecificDate!.Value).Order().Select(date =>
+        {
+            var names = votes[date].Distinct().Order().ToList();
+            return new DayHeatmapCellResponse(date, names, names.Count);
+        }).ToList();
     }
 
     private static int CeilDiv(int value, int divisor) =>

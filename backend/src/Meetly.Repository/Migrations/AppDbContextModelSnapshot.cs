@@ -22,6 +22,32 @@ namespace Meetly.Repository.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Meetly.Repository.Entity.DayVotes", b =>
+                {
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ParticipantId", "EventId", "Date");
+
+                    b.HasIndex("EventId", "Date");
+
+                    b.ToTable("DayVotes");
+                });
+
             modelBuilder.Entity("Meetly.Repository.Entity.EventAvailableDates", b =>
                 {
                     b.Property<Guid>("Id")
@@ -162,6 +188,11 @@ namespace Meetly.Repository.Migrations
                     b.Property<TimeOnly?>("FinalStartTime")
                         .HasColumnType("time without time zone");
 
+                    b.Property<short>("Granularity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1);
+
                     b.Property<string>("MeetingUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -210,7 +241,60 @@ namespace Meetly.Repository.Migrations
 
                             t.HasCheckConstraint("CK_Events_FinalSelection", "(\"FinalDate\" IS NULL AND \"FinalDayOfWeek\" IS NULL AND \"FinalStartTime\" IS NULL AND \"FinalEndTime\" IS NULL) OR (((\"FinalDate\" IS NOT NULL AND \"FinalDayOfWeek\" IS NULL) OR (\"FinalDate\" IS NULL AND \"FinalDayOfWeek\" IS NOT NULL)) AND \"FinalStartTime\" IS NOT NULL AND \"FinalEndTime\" IS NOT NULL AND \"FinalStartTime\" < \"FinalEndTime\")");
 
+                            t.HasCheckConstraint("CK_Events_Granularity", " \"Granularity\" = 1 OR (\"Granularity\" = 2 AND \"EventType\" = 1) ");
+
                             t.HasCheckConstraint("CK_Events_Status", "\"Status\" IN (1, 2, 3)");
+                        });
+                });
+
+            modelBuilder.Entity("Meetly.Repository.Entity.FinalSlots", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<short?>("DayOfWeek")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly?>("EndTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsBackup")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly?>("StartTime")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId", "Order")
+                        .IsUnique();
+
+                    b.ToTable("FinalSlots", t =>
+                        {
+                            t.HasCheckConstraint("CK_FinalSlots_Dates", "(\"StartDate\" IS NOT NULL AND \"EndDate\" IS NOT NULL AND \"DayOfWeek\" IS NULL AND \"StartDate\" <= \"EndDate\" AND (\"StartTime\" IS NULL OR \"StartDate\" = \"EndDate\"))\nOR (\"StartDate\" IS NULL AND \"EndDate\" IS NULL AND \"DayOfWeek\" IS NOT NULL AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"StartTime\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_FinalSlots_Time", "(\"StartTime\" IS NULL AND \"EndTime\" IS NULL) OR (\"StartTime\" IS NOT NULL AND \"EndTime\" IS NOT NULL AND \"StartTime\" < \"EndTime\")");
                         });
                 });
 
@@ -264,6 +348,18 @@ namespace Meetly.Repository.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Meetly.Repository.Entity.DayVotes", b =>
+                {
+                    b.HasOne("Meetly.Repository.Entity.EventParticipants", "Participant")
+                        .WithMany("DayVotes")
+                        .HasForeignKey("ParticipantId", "EventId")
+                        .HasPrincipalKey("Id", "EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Participant");
+                });
+
             modelBuilder.Entity("Meetly.Repository.Entity.EventAvailableDates", b =>
                 {
                     b.HasOne("Meetly.Repository.Entity.Events", "Event")
@@ -297,6 +393,17 @@ namespace Meetly.Repository.Migrations
                     b.Navigation("Event");
                 });
 
+            modelBuilder.Entity("Meetly.Repository.Entity.FinalSlots", b =>
+                {
+                    b.HasOne("Meetly.Repository.Entity.Events", "Event")
+                        .WithMany("FinalSlots")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+                });
+
             modelBuilder.Entity("Meetly.Repository.Entity.TimeSlots", b =>
                 {
                     b.HasOne("Meetly.Repository.Entity.Events", "Event")
@@ -319,6 +426,8 @@ namespace Meetly.Repository.Migrations
 
             modelBuilder.Entity("Meetly.Repository.Entity.EventParticipants", b =>
                 {
+                    b.Navigation("DayVotes");
+
                     b.Navigation("TimeSlots");
                 });
 
@@ -327,6 +436,8 @@ namespace Meetly.Repository.Migrations
                     b.Navigation("AvailableDates");
 
                     b.Navigation("Emails");
+
+                    b.Navigation("FinalSlots");
 
                     b.Navigation("Participants");
 

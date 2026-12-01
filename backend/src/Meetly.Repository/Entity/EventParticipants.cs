@@ -11,6 +11,7 @@ public class EventParticipants : BaseEntity, IAuditableEntity
 
     public Events Event { get; set; } = null!;
     public ICollection<TimeSlots> TimeSlots { get; set; } = [];
+    public ICollection<DayVotes> DayVotes { get; set; } = [];
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 }
