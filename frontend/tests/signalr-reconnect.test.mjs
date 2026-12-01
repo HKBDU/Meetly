@@ -38,6 +38,10 @@ function fakeConnection(failStarts = 0) {
     async invoke(method, ...args) {
       fake.invoked.push([method, ...args]);
     },
+    reconnecting: [],
+    onreconnecting(callback) {
+      fake.reconnecting.push(callback);
+    },
     onreconnected(callback) {
       fake.reconnected.push(callback);
     },
@@ -174,5 +178,26 @@ test('token expiry is read from the JWT exp claim', async () => {
     assert.equal(tokenExpiresAtMs('not-a-jwt'), null);
     assert.equal(isTokenExpired('not-a-jwt'), false);
     assert.equal(isTokenExpired(jwt({ sub: 'x' })), false);
+  });
+});
+
+test('live status follows connect, drop and reconnect', async () => {
+  await withServer(async (load) => {
+    const { keepConnected } = await load('/src/lib/signalr.ts');
+    const connection = fakeConnection(1);
+    const timers = fakeTimers();
+    const statuses = [];
+    keepConnected(connection, 'ABC123', () => {}, timers, (live) => statuses.push(live));
+    await flush();
+    assert.deepEqual(statuses, [], 'a failed first start reports nothing new: the page starts as not live');
+
+    timers.runNext();
+    await flush();
+    connection.reconnecting[0]();
+    await connection.reconnected[0]();
+    connection.state = 'Disconnected';
+    connection.closed[0]();
+
+    assert.deepEqual(statuses, [true, false, true, false]);
   });
 });
