@@ -5,9 +5,12 @@ namespace Meetly.Api.Tests;
 
 public class FinalizedEmailTemplateTests
 {
-    private static FinalizedEmailModel Model(string? date = "2026-11-25", int? dayOfWeek = null) => new(
-        "Team <dinner> & drinks", date, dayOfWeek, "09:45", "11:15", 4,
-        "https://meetly-soon.vercel.app/e/ABC123", "https://meetly-soon.vercel.app/");
+    private static FinalizedEmailModel Model(int? dayOfWeek = null)
+    {
+        DateOnly? date = dayOfWeek is null ? new DateOnly(2026, 11, 25) : null;
+        return new("Team <dinner> & drinks", [new(Guid.Empty, 1, "main", date, date, dayOfWeek, "09:45", "11:15")], 4,
+            "https://meetly-soon.vercel.app/e/ABC123", "https://meetly-soon.vercel.app/");
+    }
 
     [Fact]
     public void Specific_date_shows_weekday_date_time_and_duration()
@@ -25,7 +28,7 @@ public class FinalizedEmailTemplateTests
     [Fact]
     public void Weekly_event_shows_weekday_name()
     {
-        var html = FinalizedEmailTemplate.Render(Model(date: null, dayOfWeek: 1));
+        var html = FinalizedEmailTemplate.Render(Model(dayOfWeek: 1));
 
         Assert.Contains("Thứ Hai", html);
         Assert.Contains("Hằng tuần", html);

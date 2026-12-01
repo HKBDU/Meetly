@@ -52,7 +52,8 @@ public sealed class HeatmapBroadcaster(
                     shortCode = entity.ShortCode,
                     revision = entity.Revision,
                     participants = entity.Participants.Select(x => new EventParticipantResponse(x.Username)).ToList(),
-                    heatmapGrid = HeatmapBuilder.Build(entity)
+                    heatmapGrid = HeatmapBuilder.Build(entity),
+                    dayHeatmap = HeatmapBuilder.BuildDays(entity)
                 },
                 stopping);
         }

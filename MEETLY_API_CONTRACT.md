@@ -116,6 +116,8 @@ Revision được trả về cho FE và gửi kèm SignalR event.
 
 Tạo Event mới đồng thời tạo `EventParticipant` đầu tiên với `IsAdmin = true`. Admin nhận `accessToken` ngay sau khi tạo Event.
 
+`granularity` mặc định là `"hours"`. Gửi `"days"` cùng `eventType: 1` và `availableDates` để tạo sự kiện theo ngày. Chế độ này bỏ qua `dailyStartTime` và `dailyEndTime`. Chế độ được xác định khi tạo sự kiện.
+
 ### Request - EventType = Dates
 
 ```json
@@ -266,7 +268,9 @@ Nếu Event đã Finalized:
 }
 ```
 
-`meetingUrl` nằm **ở cấp event** (cùng cấp `finalSchedule`), luôn có trong response: link cuộc họp admin đã gắn, `null` nếu chưa có. Có thể có cả khi event còn Open (xem mục 8.2).
+Response luôn có `granularity`, `dayHeatmap` và `finalSlots`. Với sự kiện theo ngày, `dayHeatmap` chứa một ô `{ date, participants, count }` cho mỗi ngày và `heatmapGrid` là mảng rỗng. `finalSlots` là mảng rỗng khi sự kiện còn mở. Với lịch theo giờ đã chốt, `finalSchedule` tương ứng khung đầu tiên. Lịch cả ngày trả `finalSchedule: null` để giữ định dạng tương thích cho client cũ.
+
+`meetingUrl` nằm ở cấp event và có thể có cả khi event còn Open (xem mục 8.2). Giá trị là `null` khi admin chưa gắn link họp.
 
 ---
 
@@ -395,6 +399,8 @@ Required.
 ### Mô tả
 
 Thay thế toàn bộ lịch rảnh hiện tại của Participant bằng `timeSlots` mới.
+
+Với sự kiện theo ngày, gửi `{ "availableDays": ["2026-12-15", "2026-12-16"] }` để thay toàn bộ ngày rảnh. Gửi `{ "availableDays": [] }` để xoá lựa chọn. Bỏ trường `availableDays` khi chỉ đăng ký email. `GET /participants/me` và `POST /participants/access` trả các ngày đã lưu trong `availableDays`.
 
 FE luôn gửi **Free Time**. BE không cần biết người dùng đang thao tác bằng FREE Mode, BUSY Mode, Manual Input hay Drag Select.
 
@@ -576,7 +582,7 @@ Không truyền `adminUsername` hoặc `adminPassword` trong Request Body. BE x�
 
 ### BE xử lý khi thay đổi ngày hoặc giờ
 
-Nếu Admin xóa ngày, BE xóa `EventAvailableDates` tương ứng và các `TimeSlots` thuộc ngày đó.
+Nếu Admin xóa ngày, BE xóa `EventAvailableDates` tương ứng và các `TimeSlots` hoặc `DayVotes` thuộc ngày đó.
 
 Nếu Admin thu hẹp thời gian, các TimeSlot vượt biên sẽ được truncate nếu vẫn còn phần hợp lệ; nếu hoàn toàn nằm ngoài range mới thì xóa.
 
@@ -618,7 +624,24 @@ Admin Required.
 Event.Status == Open
 ```
 
-### Request - Dates Event
+### Request nhiều khung
+
+```json
+{
+  "mode": "series",
+  "slots": [
+    { "startDate": "2026-09-10", "endDate": "2026-09-10", "startTime": "08:00", "endTime": "09:00" },
+    { "startDate": "2026-09-11", "endDate": "2026-09-11", "startTime": "10:00", "endTime": "11:30" }
+  ],
+  "meetingUrl": null
+}
+```
+
+- `series` là mặc định và chốt mọi khung. `backup` chốt khung đầu là giờ chính, các khung còn lại là giờ dự phòng.
+- Sự kiện theo thứ dùng `dayOfWeek` và để trống `startDate`, `endDate`.
+- Sự kiện theo ngày dùng `series`, `startTime: null` và `endTime: null`. `endDate` bao gồm ngày cuối. Mọi ngày trong dải phải thuộc sự kiện.
+
+### Request tương thích - Dates Event
 
 ```json
 {
@@ -630,7 +653,7 @@ Event.Status == Open
 }
 ```
 
-### Request - Weekdays Event
+### Request tương thích - Weekdays Event
 
 ```json
 {
@@ -648,33 +671,15 @@ Requester.IsAdmin == true
 Event.Status == Open
 SpecificDate / DayOfWeek thuộc EventAvailableDates
 StartTime < EndTime
-Khoảng thời gian nằm trong DailyStartTime → DailyEndTime
+Khoảng thời gian nằm trong DailyStartTime → DailyEndTime và theo bước 15 phút
+Slots gồm 1–10 khung không chồng lấn
 ```
 
 `meetingUrl` là trường tùy chọn cho cả hai loại sự kiện: link cuộc họp (Google Meet, Zoom, Teams...) admin tự dán vào. Meetly không gọi API Google để tạo phòng. Quy tắc xem mục 8.2. Bỏ trường này, gửi `null` hoặc chuỗi rỗng thì **giữ link đã gắn trước đó** qua `PUT /meeting-url` (FE hiện không gửi trường này khi chốt). Link sai → `422` và event **không** bị chốt.
 
 ### BE xử lý
 
-```text
-Validate Admin
-       ↓
-Validate final slot
-       ↓
-Events.FinalDate / FinalDayOfWeek
-       ↓
-Events.FinalStartTime / FinalEndTime
-Events.MeetingUrl
-       ↓
-Status = Finalized
-       ↓
-Revision++
-       ↓
-Commit Transaction
-       ↓
-Gửi email (kèm link Meet nếu có, nút "Thêm vào Google Calendar" và file invite.ics)
-       ↓
-SignalR EventFinalized
-```
+BE lưu `FinalSlots`, cập nhật trạng thái `Finalized` và tăng `Revision` trong cùng transaction. Sau khi commit, BE phát `EventFinalized` và đưa email kết quả vào hàng đợi cho người đã đăng ký. Email liệt kê cả giờ dự phòng. File `invite.ics` và các link Google Calendar chứa các khung chính.
 
 ### Response
 
@@ -685,6 +690,18 @@ SignalR EventFinalized
   "message": "Chốt lịch thành công",
   "value": {
     "status": 2,
+    "finalSlots": [
+      {
+        "id": "d2ce58a6-981b-4cc3-bdef-043904396881",
+        "order": 1,
+        "role": "main",
+        "startDate": "2026-09-10",
+        "endDate": "2026-09-10",
+        "dayOfWeek": null,
+        "startTime": "08:00",
+        "endTime": "09:00"
+      }
+    ],
     "finalSchedule": {
       "specificDate": "2026-09-10",
       "dayOfWeek": null,
@@ -713,7 +730,8 @@ Trả file iCalendar (RFC 5545) của lịch họp đã chốt, để thêm vào
 
 - `DTSTART`/`DTEND` theo giờ địa phương kèm `TZID` là múi giờ của event (VD `Asia/Ho_Chi_Minh`, có khối `VTIMEZONE`). Múi giờ có đổi giờ mùa hè quanh thời điểm họp thì ghi theo UTC (`...Z`).
 - Event lặp theo tuần: bắt đầu từ lần gặp gần nhất kể từ hôm nay, thêm `RRULE:FREQ=WEEKLY;BYDAY=..`.
-- `UID` cố định theo event (`{shortCode}@meetly`), tải lại không tạo bản trùng trong lịch.
+- Mỗi khung chính có một `VEVENT` với `UID` cố định. Khung đầu dùng `{shortCode}@meetly`. Các khung sau dùng `{shortCode}-{order}@meetly`.
+- Khung cả ngày dùng `VALUE=DATE` với `DTEND` là ngày sau ngày cuối của dải.
 - Link Meet, nếu có, nằm trong `LOCATION` và phần mô tả của lời mời.
 
 ### Response - `200 OK`
@@ -843,6 +861,8 @@ POST /events/{shortCode}/participants/access   (khi có participant mới)
 
 BE gộp các thay đổi của cùng event trong cửa sổ ~300ms rồi mới gửi một lần, với `revision` mới nhất trong DB. Vì vậy client có thể không nhận đủ mọi revision trung gian; chỉ cần áp payload có `revision` lớn hơn bản đang có.
 
+`HeatmapUpdated` và `EventUpdated` đều có `dayHeatmap`, cùng định dạng với GET event.
+
 ### Payload
 
 ```json
@@ -900,6 +920,8 @@ POST /events/{shortCode}/finalize
 ```
 
 ### Payload
+
+Payload có `finalSlots` cùng định dạng với response của `POST /finalize`. `role: "main"` dùng cho mọi khung được đưa vào lịch, `role: "backup"` dùng cho các giờ dự phòng.
 
 ```json
 {

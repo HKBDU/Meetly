@@ -1,4 +1,5 @@
 using Meetly.Repository.Entity;
+using Meetly.Repository.Enum;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -21,7 +22,13 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
     public void Add(Events eventEntity) => db.Events.Add(eventEntity);
     public void Add(EventParticipants participant) => db.EventParticipants.Add(participant);
 
-    public void ReplaceAvailableDates(Events eventEntity, ICollection<EventAvailableDates> dates)
+    public void AddFinalSlots(Events eventEntity, List<FinalSlots> slots)
+    {
+        eventEntity.FinalSlots = slots;
+        db.FinalSlots.AddRange(slots);
+    }
+
+    public async Task ReplaceAvailableDatesAsync(Events eventEntity, ICollection<EventAvailableDates> dates, CancellationToken cancellationToken)
     {
         db.EventAvailableDates.RemoveRange(eventEntity.AvailableDates);
         eventEntity.AvailableDates = dates;
@@ -35,6 +42,13 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
                 .ToList();
             db.TimeSlots.RemoveRange(orphans);
             foreach (var orphan in orphans) participant.TimeSlots.Remove(orphan);
+        }
+
+        if (eventEntity.Granularity == EventGranularity.Days)
+        {
+            var kept = dates.Select(x => x.SpecificDate!.Value).ToArray();
+            await db.DayVotes.Where(x => x.EventId == eventEntity.Id && !kept.Contains(x.Date))
+                .ExecuteDeleteAsync(cancellationToken);
         }
     }
 
@@ -62,6 +76,8 @@ public sealed class EventRepository(AppDbContext db) : IEventRepository
     private static IQueryable<Events> WithDetails(IQueryable<Events> query) =>
         query
             .Include(x => x.AvailableDates)
+            .Include(x => x.FinalSlots)
             .Include(x => x.Participants).ThenInclude(x => x.TimeSlots)
+            .Include(x => x.Participants).ThenInclude(x => x.DayVotes)
             .AsSplitQuery();
 }

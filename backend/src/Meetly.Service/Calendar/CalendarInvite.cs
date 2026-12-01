@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using Meetly.Repository.Entity;
-using Meetly.Repository.Enum;
 
 namespace Meetly.Service.Calendar;
 
@@ -18,7 +17,8 @@ public sealed record CalendarInvite(
     DateTime End,
     string TimeZone,
     System.DayOfWeek? RepeatWeeklyOn,
-    string? MeetingUrl = null);
+    string? MeetingUrl = null,
+    bool AllDay = false);
 
 /// <summary>
 /// Dựng file iCalendar (RFC 5545) và link "Thêm vào Google Calendar" cho event đã chốt.
@@ -31,49 +31,46 @@ public static class CalendarInviteBuilder
     private static readonly string[] ByDay = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
     /// <summary>
-    /// Null nếu event chưa chốt. Event lặp theo tuần lấy lần gặp đầu tiên kể từ hôm nay
+    /// Event lặp theo tuần lấy lần gặp đầu tiên kể từ hôm nay
     /// (theo múi giờ của event) rồi lặp hằng tuần.
     /// </summary>
-    public static CalendarInvite? FromEvent(Events entity, string eventUrl, DateTimeOffset now)
+    public static List<CalendarInvite> FromEvent(Events entity, string eventUrl, DateTimeOffset now)
     {
-        if (entity.Status != EventStatus.Finalized || entity.FinalStartTime is not { } start || entity.FinalEndTime is not { } end)
-            return null;
-
-        DateOnly date;
-        System.DayOfWeek? weekly = null;
-        if (entity.FinalDate is { } finalDate)
-            date = finalDate;
-        else if (entity.FinalDayOfWeek is { } finalDay)
-        {
-            weekly = (System.DayOfWeek)(int)finalDay;
-            date = NextOccurrence(LocalToday(entity.TimeZone, now), weekly.Value);
-        }
-        else
-            return null;
-
         var description = $"Lịch họp đã chốt trên Meetly.\nXem sự kiện: {eventUrl}";
         if (entity.MeetingUrl is { } meetingUrl)
             description += $"\nLink cuộc họp: {meetingUrl}";
 
-        return new CalendarInvite(
-            $"{entity.ShortCode}@meetly",
-            entity.Title,
-            description,
-            eventUrl,
-            date.ToDateTime(start),
-            date.ToDateTime(end),
-            entity.TimeZone,
-            weekly,
-            entity.MeetingUrl);
+        return entity.GetFinalSlots().Where(slot => !slot.IsBackup).Select(slot =>
+        {
+            var weekly = (System.DayOfWeek?)slot.DayOfWeek;
+            var date = slot.StartDate ?? NextOccurrence(LocalToday(entity.TimeZone, now), weekly!.Value);
+            var allDay = slot.StartTime is null;
+            var endDate = allDay ? slot.EndDate!.Value.AddDays(1) : date;
+            var uid = slot.Order == 1 ? entity.ShortCode : $"{entity.ShortCode}-{slot.Order}";
+            return new CalendarInvite(
+                $"{uid}@meetly",
+                entity.Title,
+                description,
+                eventUrl,
+                date.ToDateTime(slot.StartTime ?? TimeOnly.MinValue),
+                endDate.ToDateTime(slot.EndTime ?? TimeOnly.MinValue),
+                entity.TimeZone,
+                weekly,
+                entity.MeetingUrl,
+                allDay);
+        }).ToList();
     }
 
     public static string GoogleCalendarUrl(CalendarInvite invite)
     {
+        var dates = invite.AllDay
+            ? $"{DateStamp(invite.Start)}/{DateStamp(invite.End)}"
+            : $"{LocalStamp(invite.Start)}/{LocalStamp(invite.End)}";
         var query = new List<string>
         {
             "action=TEMPLATE",
             $"text={Uri.EscapeDataString(invite.Title)}",
-            $"dates={LocalStamp(invite.Start)}/{LocalStamp(invite.End)}",
+            $"dates={dates}",
             $"details={Uri.EscapeDataString(invite.Description)}",
             $"ctz={Uri.EscapeDataString(invite.TimeZone)}",
         };
@@ -84,13 +81,15 @@ public static class CalendarInviteBuilder
         return $"{GoogleCalendarBaseUrl}?{string.Join('&', query)}";
     }
 
-    public static string ToIcs(CalendarInvite invite, DateTimeOffset stamp)
+    public static string ToIcs(IReadOnlyList<CalendarInvite> invites, DateTimeOffset stamp)
     {
-        var zone = FindZone(invite.TimeZone);
+        var timed = invites.Where(invite => !invite.AllDay).ToList();
+        var zone = timed.Count > 0 ? FindZone(timed[0].TimeZone) : null;
         // Múi giờ không đổi giờ quanh thời điểm họp (VD Asia/Ho_Chi_Minh): khai báo VTIMEZONE và giữ giờ địa phương.
         // Có đổi giờ (giờ mùa hè) thì quy về UTC để khỏi phải mô tả luật DST.
-        var offset = zone is null ? null : FixedOffset(zone, invite.Start);
-        var fixedOffset = offset is not null;
+        var offset = zone is null ? null : FixedOffset(zone, timed[0].Start);
+        if (offset is not null && timed.Skip(1).Any(invite => FixedOffset(zone!, invite.Start) != offset))
+            offset = null;
 
         var lines = new List<string>
         {
@@ -107,7 +106,7 @@ public static class CalendarInviteBuilder
             lines.AddRange(
             [
                 "BEGIN:VTIMEZONE",
-                $"TZID:{invite.TimeZone}",
+                $"TZID:{timed[0].TimeZone}",
                 "BEGIN:STANDARD",
                 "DTSTART:19700101T000000",
                 $"TZOFFSETFROM:{formatted}",
@@ -117,19 +116,24 @@ public static class CalendarInviteBuilder
             ]);
         }
 
-        lines.Add("BEGIN:VEVENT");
-        lines.Add($"UID:{invite.Uid}");
-        lines.Add($"DTSTAMP:{stamp.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}");
-        lines.Add(DateLine("DTSTART", invite.Start, invite.TimeZone, zone, fixedOffset));
-        lines.Add(DateLine("DTEND", invite.End, invite.TimeZone, zone, fixedOffset));
-        if (invite.RepeatWeeklyOn is { } day)
-            lines.Add(WeeklyRule(day));
-        lines.Add($"SUMMARY:{EscapeText(invite.Title)}");
-        lines.Add($"DESCRIPTION:{EscapeText(invite.Description)}");
-        if (invite.MeetingUrl is { } meetingUrl)
-            lines.Add($"LOCATION:{EscapeText(meetingUrl)}");
-        lines.Add($"URL:{invite.Url.Replace("\r", "").Replace("\n", "")}");
-        lines.Add("END:VEVENT");
+        foreach (var invite in invites)
+        {
+            lines.Add("BEGIN:VEVENT");
+            lines.Add($"UID:{invite.Uid}");
+            lines.Add($"DTSTAMP:{stamp.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}");
+            lines.Add(invite.AllDay ? $"DTSTART;VALUE=DATE:{DateStamp(invite.Start)}" :
+                DateLine("DTSTART", invite.Start, invite.TimeZone, zone, offset is not null));
+            lines.Add(invite.AllDay ? $"DTEND;VALUE=DATE:{DateStamp(invite.End)}" :
+                DateLine("DTEND", invite.End, invite.TimeZone, zone, offset is not null));
+            if (invite.RepeatWeeklyOn is { } day)
+                lines.Add(WeeklyRule(day));
+            lines.Add($"SUMMARY:{EscapeText(invite.Title)}");
+            lines.Add($"DESCRIPTION:{EscapeText(invite.Description)}");
+            if (invite.MeetingUrl is { } meetingUrl)
+                lines.Add($"LOCATION:{EscapeText(meetingUrl)}");
+            lines.Add($"URL:{invite.Url.Replace("\r", "").Replace("\n", "")}");
+            lines.Add("END:VEVENT");
+        }
         lines.Add("END:VCALENDAR");
 
         var builder = new StringBuilder();
@@ -154,6 +158,7 @@ public static class CalendarInviteBuilder
     private static string WeeklyRule(System.DayOfWeek day) => $"RRULE:FREQ=WEEKLY;BYDAY={ByDay[(int)day]}";
 
     private static string LocalStamp(DateTime local) => local.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
+    private static string DateStamp(DateTime date) => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
     private static string Offset(TimeSpan offset) =>
         $"{(offset < TimeSpan.Zero ? "-" : "+")}{Math.Abs(offset.Hours):00}{Math.Abs(offset.Minutes):00}";
