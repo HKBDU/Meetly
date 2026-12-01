@@ -160,3 +160,19 @@ test('wake skips the remaining wait and connects at once', async () => {
     assert.equal(connection.state, 'Connected');
   });
 });
+
+test('token expiry is read from the JWT exp claim', async () => {
+  await withServer(async (load) => {
+    const { tokenExpiresAtMs, isTokenExpired } = await load('/src/lib/signalr.ts');
+    const jwt = (claims) => `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+    const exp = 1_800_000_000;
+
+    assert.equal(tokenExpiresAtMs(jwt({ exp })), exp * 1000);
+    assert.equal(isTokenExpired(jwt({ exp }), exp * 1000 - 1), false);
+    assert.equal(isTokenExpired(jwt({ exp }), exp * 1000), true);
+    // Không đọc được hạn thì để server quyết định, không tự đá phiên
+    assert.equal(tokenExpiresAtMs('not-a-jwt'), null);
+    assert.equal(isTokenExpired('not-a-jwt'), false);
+    assert.equal(isTokenExpired(jwt({ sub: 'x' })), false);
+  });
+});
