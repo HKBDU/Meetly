@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { celebrateWithSnow } from '@/shared/lib/celebrate'
 import { t } from '@/shared/i18n'
 import { onEventHubResync } from '@/lib/signalr'
 import { useEventHubConnection } from '@/shared/hooks/useEventHubConnection'
@@ -163,6 +164,8 @@ export function useEventRealtime(shortCode: string, accessToken: string | undefi
           description: t('realtime.finalizedDesc'),
           duration: 6000,
         })
+        // Cả nhóm cùng thấy tuyết rơi khi lịch được chốt (chỉ khi theme Giáng sinh bật)
+        celebrateWithSnow()
       }
     }
 

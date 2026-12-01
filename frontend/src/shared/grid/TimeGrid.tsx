@@ -1,13 +1,17 @@
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Gift, PartyPopper, Sparkles, type LucideIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { formatHourLabel, timeToMinutes } from '@/lib/date-time'
 import { SLOT_MINUTES } from '@/shared/constants'
+import { SnowCap } from '@/shared/components/Christmas'
 import { ColumnPager } from '@/shared/components/ColumnPager'
+import { useChristmas } from '@/shared/lib/season'
 import { useT } from '@/shared/i18n'
 import { TimeViewLabel } from './EventTimeView'
 import { useTimeView } from './time-view'
 import { formatUtcOffset, type ViewerCell } from './viewer-grid'
+import { holidayOf, type HolidayKind } from './holidays'
 import { rowBoundaryClass } from './rowBoundary'
 import {
   DESKTOP_COLUMNS_PER_PAGE,
@@ -54,6 +58,13 @@ function usePageSize(columnCount: number) {
   return { containerRef, pageSize: Math.max(1, Math.min(maxPerPage, fits)), isMobile, columnCount }
 }
 
+const HOLIDAY_ICONS: Record<HolidayKind, LucideIcon> = {
+  christmasEve: Sparkles,
+  christmas: Gift,
+  newYearsEve: PartyPopper,
+  newYear: Sparkles,
+}
+
 interface TimeGridProps {
   columns: readonly TimeColumn[]
   rows: readonly TimeRow[]
@@ -73,6 +84,7 @@ interface TimeGridProps {
  */
 export function TimeGrid({ columns, rows, renderCell, caption, pagerLabel, revealColumn, hideStaticZone, className }: TimeGridProps) {
   const t = useT()
+  const christmas = useChristmas().active
   const view = useTimeView()
   const projected = view?.projected
   const displayColumns = projected?.columns ?? columns
@@ -104,10 +116,10 @@ export function TimeGrid({ columns, rows, renderCell, caption, pagerLabel, revea
     <div ref={containerRef} className={cn('min-w-0', className)}>
       <TimeViewLabel hideStaticZone={hideStaticZone} />
       <ColumnPager page={currentPage} pageCount={pageCount} onPageChange={setPage} label={pagerLabel} />
-      <div
-        className="mx-auto w-full overflow-hidden border border-grid-line bg-card"
-        style={compact ? { maxWidth: COMPACT_MAX_WIDTH } : undefined}
-      >
+      {/* Khung bọc riêng để lớp tuyết đọng (theme Giáng sinh) nhô ra ngoài viền mà không bị overflow cắt */}
+      <div className="relative mx-auto w-full" style={compact ? { maxWidth: COMPACT_MAX_WIDTH } : undefined}>
+      {christmas && <SnowCap className="-top-[9px] -left-[3px] z-10 h-6 w-[calc(100%+6px)] drop-shadow-[0_1px_1.5px_rgb(30_41_59/0.22)] dark:drop-shadow-none" />}
+      <div className="w-full overflow-hidden border border-grid-line bg-card">
         <table className="w-full table-fixed border-collapse select-none">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -119,11 +131,14 @@ export function TimeGrid({ columns, rows, renderCell, caption, pagerLabel, revea
               >
                 {t('grid.time')}
               </th>
-              {visibleColumns.map((column) => (
+              {visibleColumns.map((column) => {
+                const holiday = holidayOf(column.specificDate)
+                const HolidayIcon = holiday && HOLIDAY_ICONS[holiday.kind]
+                return (
                 <th
                   scope="col"
                   key={column.key}
-                  title={`${columnLabel(column)} ${columnDetail(column)}`}
+                  title={`${columnLabel(column)} ${columnDetail(column)}${holiday ? ` · ${t(holiday.label)}` : ''}`}
                   className="border-r border-b border-border px-1 py-2 text-xs font-semibold last:border-r-0 sm:py-3 sm:text-sm"
                 >
                   <span className="sm:hidden">{columnShortLabel(column)}</span>
@@ -131,8 +146,15 @@ export function TimeGrid({ columns, rows, renderCell, caption, pagerLabel, revea
                   <span className="mt-1 block truncate text-[10px] font-normal text-muted-foreground sm:text-xs">
                     {columnDetail(column)}
                   </span>
+                  {holiday && HolidayIcon && (
+                    <span className="mt-1 flex items-center justify-center gap-1 text-[10px] font-medium text-festive sm:text-xs">
+                      <HolidayIcon className="size-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{t(holiday.label)}</span>
+                    </span>
+                  )}
                 </th>
-              ))}
+                )
+              })}
             </tr>
           </thead>
           <tbody>
@@ -155,6 +177,7 @@ export function TimeGrid({ columns, rows, renderCell, caption, pagerLabel, revea
             ))}
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   )
