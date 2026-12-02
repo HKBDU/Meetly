@@ -21,6 +21,7 @@ import { rankedKey, type RankedTime } from '../suggestions'
 import { AvailabilityDetails } from './AvailabilityDetails'
 import { BestTimesPanel } from './BestTimesPanel'
 import { FinalizeDialog } from './FinalizeDialog'
+import { FinalizedScheduleSummary } from './FinalizedScheduleSummary'
 import { Heatmap } from './Heatmap'
 import type { HeatmapCellHandlers } from './HeatmapCell'
 import { ScheduleControls } from './ScheduleControls'
@@ -215,6 +216,7 @@ export function HeatmapWorkspace({
       {/* Mobile: Best times → heatmap → chi tiết; desktop: heatmap bên trái, cột phải là Best times + chi tiết */}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-1">
+          <FinalizedScheduleSummary event={event} />
           <Heatmap
             event={event}
             bestTimes={bestTimes}

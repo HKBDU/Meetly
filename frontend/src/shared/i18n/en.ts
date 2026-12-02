@@ -315,6 +315,7 @@ export const en = {
   'tz.week': 'Week · {range}',
   'calendar.google': 'Add to Google Calendar',
   'calendar.download': 'Download .ics',
+  'calendar.downloadEvent': 'Download all main sessions (.ics)',
   'calendar.joinMeet': 'Join Google Meet',
   'calendar.joinJitsi': 'Join Jitsi Meet',
   'calendar.joinMeeting': 'Join meeting',

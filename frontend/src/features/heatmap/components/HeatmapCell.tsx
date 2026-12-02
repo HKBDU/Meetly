@@ -139,7 +139,7 @@ export const HeatmapCell = memo(function HeatmapCell({
 
   return (
     <td className={cn('relative border-r border-grid-line/60 p-0', getAvailabilityClass(count, total), rowBoundaryClass(start))}>
-      {finalized && finalizedEvent
+      {finalized && finalizedEvent && finalizedSlot
         ? <FinalizedSchedulePopover event={finalizedEvent} activeSlot={finalizedSlot}>{button}</FinalizedSchedulePopover>
         : button}
       {suggestion && !finalized && (

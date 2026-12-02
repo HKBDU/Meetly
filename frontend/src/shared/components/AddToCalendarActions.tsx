@@ -8,11 +8,100 @@ import { Button } from '@/shared/components/ui'
 import { EventStatus } from '@/shared/constants'
 import { useT } from '@/shared/i18n'
 import { buildCalendarDownloadUrl, buildGoogleCalendarUrl } from '@/shared/lib/calendar'
-import type { EventDetail } from '@/shared/types'
+import type { EventDetail, FinalSlot } from '@/shared/types'
 import { getFinalSlotLabel, getFinalSlots } from '@/features/heatmap/finalSlots'
 import { meetingProvider } from '@/features/heatmap/meetingLink'
 
 const iconMotion = 'motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out'
+const subtleShine = '[--shine:color-mix(in_oklab,var(--foreground)_14%,transparent)]'
+type CalendarSource = 'overview' | 'heatmap'
+
+export function GoogleCalendarAction({ event, slot, source, label, compact = false }: {
+  event: EventDetail
+  slot: FinalSlot
+  source: CalendarSource
+  label?: string
+  compact?: boolean
+}) {
+  const t = useT()
+  if (slot.role !== 'main') return null
+  const googleUrl = buildGoogleCalendarUrl(event, slot)
+  if (!googleUrl) return null
+  const overview = source === 'overview' && compact
+  const text = t('calendar.google')
+
+  return (
+    <Button
+      size="sm"
+      variant="default"
+      className={cn(
+        'group/calendar hover-shine max-w-full',
+        overview ? 'min-h-10 text-xs' : compact && 'min-w-fit flex-1',
+      )}
+      asChild
+    >
+      <a
+        href={googleUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={label ? `${text} · ${label}` : undefined}
+        onClick={() => trackEvent('add_to_google_calendar', { source })}
+      >
+        <CalendarPlus aria-hidden="true" />
+        {source === 'heatmap' && compact ? t('calendar.googleShort') : text}
+        <ArrowUpRight
+          className={cn(
+            'opacity-70',
+            iconMotion,
+            'motion-safe:group-hover/calendar:translate-x-0.5 motion-safe:group-hover/calendar:-translate-y-0.5 motion-safe:group-focus-visible/calendar:translate-x-0.5 motion-safe:group-focus-visible/calendar:-translate-y-0.5',
+          )}
+          aria-hidden="true"
+        />
+      </a>
+    </Button>
+  )
+}
+
+export function CalendarDownloadAction({ event, source, multiple = false, compact = false }: {
+  event: Pick<EventDetail, 'shortCode'>
+  source: CalendarSource
+  multiple?: boolean
+  compact?: boolean
+}) {
+  const t = useT()
+  const label = t(multiple ? 'calendar.downloadEvent' : 'calendar.download')
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className={cn(
+        'group/calendar hover-shine border-foreground/20 hover:border-foreground/35',
+        subtleShine,
+        source === 'overview' && 'min-h-10 text-xs',
+      )}
+      asChild
+    >
+      <a
+        href={buildCalendarDownloadUrl(env.apiBaseUrl, event.shortCode)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={label}
+        title={label}
+        onClick={() => trackEvent('download_calendar_ics', { source })}
+      >
+        <Download
+          className={cn(
+            iconMotion,
+            'motion-safe:group-hover/calendar:translate-y-0.5 motion-safe:group-focus-visible/calendar:translate-y-0.5',
+          )}
+          aria-hidden="true"
+        />
+        {compact ? '.ics' : t('calendar.download')}
+      </a>
+    </Button>
+  )
+}
 
 /**
  * "Thêm vào Google Calendar" (mở trang tạo sự kiện của Google, điền sẵn) và "Tải .ics"
@@ -21,6 +110,7 @@ const iconMotion = 'motion-safe:transition-transform motion-safe:duration-200 mo
  */
 export function AddToCalendarActions({
   event,
+  activeSlot,
   source,
   compact = false,
   showJoin = true,
@@ -28,7 +118,8 @@ export function AddToCalendarActions({
   className,
 }: {
   event: EventDetail
-  source: 'overview' | 'heatmap'
+  activeSlot?: FinalSlot
+  source: CalendarSource
   compact?: boolean
   /** Tắt ở chỗ đã có dòng "Meeting room" để link họp không lặp lại */
   showJoin?: boolean
@@ -41,6 +132,9 @@ export function AddToCalendarActions({
   const slots = getFinalSlots(event)
   if (!slots.length) return null
   const mainSlots = slots.filter((slot) => slot.role === 'main')
+  const calendarSlots = activeSlot ? mainSlots.filter((slot) => slot.id === activeSlot.id) : mainSlots
+  // The same event-wide export is available from any main session.
+  const showDownload = calendarSlots.length > 0
   const { meetingUrl } = event
   const provider = meetingUrl ? meetingProvider(meetingUrl) : null
   const joinLabel = provider === 'google' ? 'calendar.joinMeet' : provider === 'jitsi' ? 'calendar.joinJitsi' : 'calendar.joinMeeting'
@@ -56,63 +150,18 @@ export function AddToCalendarActions({
         </Button>
       )}
       <div className={cn(compact ? 'flex min-w-0 flex-wrap items-center gap-2' : 'contents')}>
-      {mainSlots.map((slot) => {
-        const googleUrl = buildGoogleCalendarUrl(event, slot)
-        if (!googleUrl) return null
-        const label = getFinalSlotLabel(slot, slots)
-        return (
-          <Button
+        {calendarSlots.map((slot) => (
+          <GoogleCalendarAction
             key={slot.id}
-            size="sm"
-            variant={compact ? 'outline' : 'default'}
-            className={cn('group/calendar hover-shine rounded-full', compact && 'min-w-0 flex-1')}
-            asChild
-          >
-            <a
-              href={googleUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => trackEvent('add_to_google_calendar', { source })}
-            >
-              <CalendarPlus aria-hidden="true" />
-              {t(compact ? 'calendar.googleShort' : 'calendar.google')}{label && ` · ${label}`}
-              <ArrowUpRight
-                className={cn(
-                  'opacity-70',
-                  iconMotion,
-                  'motion-safe:group-hover/calendar:translate-x-0.5 motion-safe:group-hover/calendar:-translate-y-0.5 motion-safe:group-focus-visible/calendar:translate-x-0.5 motion-safe:group-focus-visible/calendar:-translate-y-0.5',
-                )}
-                aria-hidden="true"
-              />
-            </a>
-          </Button>
-        )
-      })}
-      <Button
-        variant="outline"
-        size="sm"
-        className="group/calendar hover-shine rounded-full border-foreground/20 hover:border-foreground/35 [--shine:color-mix(in_oklab,var(--foreground)_14%,transparent)]"
-        asChild
-      >
-        <a
-          href={buildCalendarDownloadUrl(env.apiBaseUrl, event.shortCode)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={compact ? t('calendar.download') : undefined}
-          title={compact ? t('calendar.download') : undefined}
-          onClick={() => trackEvent('download_calendar_ics', { source })}
-        >
-          <Download
-            className={cn(
-              iconMotion,
-              'motion-safe:group-hover/calendar:translate-y-0.5 motion-safe:group-focus-visible/calendar:translate-y-0.5',
-            )}
-            aria-hidden="true"
+            event={event}
+            slot={slot}
+            source={source}
+            label={getFinalSlotLabel(slot, slots)}
+            compact={compact}
           />
-          {compact ? '.ics' : t('calendar.download')}
-        </a>
-      </Button>
-      {extra}
+        ))}
+        {showDownload && <CalendarDownloadAction event={event} source={source} multiple={slots.length > 1} compact={compact} />}
+        {extra}
       </div>
     </div>
   )

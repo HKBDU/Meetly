@@ -315,6 +315,7 @@ export const vi: Record<RequiredKey, string> = {
   'tz.week': 'Tuần · {range}',
   'calendar.google': 'Thêm vào Google Calendar',
   'calendar.download': 'Tải .ics',
+  'calendar.downloadEvent': 'Tải tất cả buổi chính (.ics)',
   'calendar.joinMeet': 'Tham gia Google Meet',
   'calendar.joinJitsi': 'Tham gia Jitsi Meet',
   'calendar.joinMeeting': 'Tham gia cuộc họp',
