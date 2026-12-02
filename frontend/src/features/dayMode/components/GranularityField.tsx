@@ -8,17 +8,15 @@ import type { EventGranularity } from '@/shared/types'
 interface GranularityFieldProps {
   value: EventGranularity
   onChange: (value: EventGranularity) => void
-  /** Theo ngày chỉ dùng được với ngày cụ thể */
-  daysAllowed: boolean
   error?: string
 }
 
-/** Chọn người tham gia tô khung giờ hay chỉ bấm chọn cả ngày */
-export function GranularityField({ value, onChange, daysAllowed, error }: GranularityFieldProps) {
+/** Chọn người tham gia tô khung giờ hay chỉ bấm chọn cả ngày. Chỉ hiện với event ngày cụ thể */
+export function GranularityField({ value, onChange, error }: GranularityFieldProps) {
   const t = useT()
   const options = [
-    { value: 'hours', icon: Clock, title: t('dayMode.hours'), hint: t('dayMode.hoursHint'), disabled: false },
-    { value: 'days', icon: CalendarDays, title: t('dayMode.days'), hint: t('dayMode.daysHint'), disabled: !daysAllowed },
+    { value: 'hours', icon: Clock, title: t('dayMode.hours'), hint: t('dayMode.hoursHint') },
+    { value: 'days', icon: CalendarDays, title: t('dayMode.days'), hint: t('dayMode.daysHint') },
   ] as const
 
   return (
@@ -33,12 +31,10 @@ export function GranularityField({ value, onChange, daysAllowed, error }: Granul
               type="button"
               role="radio"
               aria-checked={checked}
-              disabled={option.disabled}
               onClick={() => onChange(option.value)}
               className={cn(
                 'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all duration-200',
                 'focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
-                'disabled:cursor-not-allowed disabled:opacity-50',
                 checked ? 'border-primary bg-primary/5 shadow-soft' : 'bg-card hover:border-foreground/25',
               )}
             >
@@ -58,7 +54,6 @@ export function GranularityField({ value, onChange, daysAllowed, error }: Granul
           )
         })}
       </div>
-      {!daysAllowed && <p className="text-xs text-muted-foreground">{t('dayMode.datesOnly')}</p>}
       {error && <FieldError>{error}</FieldError>}
     </div>
   )

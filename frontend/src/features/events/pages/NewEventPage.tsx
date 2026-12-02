@@ -173,14 +173,16 @@ export function NewEventPage() {
               />
             </Row>
 
-            <Row id="section-mode" title={t('dayMode.title')} description={t('dayMode.description')}>
-              <GranularityField
-                value={values.granularity}
-                onChange={(next) => setValue('granularity', next, validate)}
-                daysAllowed={values.eventType === EventType.Dates}
-                error={errors.granularity?.message}
-              />
-            </Row>
+            {/* Theo ngày chỉ dùng với ngày cụ thể; thứ hằng tuần chỉ có khung giờ nên không cần hỏi */}
+            {values.eventType === EventType.Dates && (
+              <Row id="section-mode" title={t('dayMode.title')} description={t('dayMode.description')}>
+                <GranularityField
+                  value={values.granularity}
+                  onChange={(next) => setValue('granularity', next, validate)}
+                  error={errors.granularity?.message}
+                />
+              </Row>
+            )}
 
             {!byDay && (
               <Row id="section-hours" title={t('common.hoursTitle')} description={t('create.hoursHint')}>
