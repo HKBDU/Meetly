@@ -10,6 +10,7 @@ import { t } from '@/shared/i18n'
 import { useChristmas } from '@/shared/lib/season'
 import type { FinalSchedule } from '@/shared/types'
 import { isValidSchedule, normalizeSelection } from '../selection'
+import { getFinalSlots, toTimedSchedule } from '../finalSlots'
 import {
   HeatmapPendingAction,
   HeatmapSelectionMode,
@@ -187,7 +188,12 @@ export function HeatmapWorkspace({
       // Link cuộc họp gắn riêng qua nút Thêm/Sửa link (PUT /meeting-url), backend giữ nguyên khi chốt
       const result = await onFinalize(selected)
       if (!active.current) return
-      if (result.status !== 2 || !isValidSchedule(event, result.finalSchedule)) {
+      const slots = getFinalSlots(result)
+      const valid = slots.length > 0 && slots.every((slot) => {
+        const schedule = toTimedSchedule(slot)
+        return schedule !== null && isValidSchedule(event, schedule)
+      })
+      if (result.status !== 2 || !valid) {
         throw new Error(t('finalize.badResponse'))
       }
       setDialogOpen(false)

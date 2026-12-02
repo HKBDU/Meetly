@@ -4,13 +4,16 @@ import { toast } from 'sonner';
 import { timeToMinutes } from '@/lib/date-time';
 import { AddToCalendarActions } from '@/shared/components/AddToCalendarActions';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui';
-import { describeRange, useTimeView } from '@/shared/grid/time-view';
+import { useTimeView } from '@/shared/grid/time-view';
 import { useT } from '@/shared/i18n';
-import type { EventDetail } from '@/shared/types';
+import type { EventDetail, FinalSlot } from '@/shared/types';
 import { cn } from '@/lib/utils';
+import { formatFinalSlot, getFinalSlots, toTimedSchedule } from '../finalSlots';
+import { FinalizedSlotList } from './FinalizedSlotList';
 
 interface FinalizedSchedulePopoverProps {
   event: EventDetail;
+  activeSlot?: FinalSlot;
   children: ReactNode;
 }
 
@@ -46,7 +49,7 @@ function useMediaQuery(query: string) {
   return matches;
 }
 
-export function FinalizedSchedulePopover({ event, children }: FinalizedSchedulePopoverProps) {
+export function FinalizedSchedulePopover({ event, activeSlot, children }: FinalizedSchedulePopoverProps) {
   const t = useT();
   const view = useTimeView();
   const [open, setOpen] = useState(false);
@@ -79,17 +82,17 @@ export function FinalizedSchedulePopover({ event, children }: FinalizedScheduleP
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
   }, []);
 
-  const schedule = event.finalSchedule;
-  if (!schedule) return children;
-  const finalizedSchedule = schedule;
-
-  const duration = timeToMinutes(finalizedSchedule.endTime) - timeToMinutes(finalizedSchedule.startTime);
-  const display = describeRange(view, finalizedSchedule, event.timezone, true);
+  const slots = getFinalSlots(event);
+  const slot = activeSlot ?? slots[0];
+  if (!slot) return children;
+  const schedule = toTimedSchedule(slot);
+  const duration = schedule ? timeToMinutes(schedule.endTime) - timeToMinutes(schedule.startTime) : null;
+  const display = formatFinalSlot(slot, event, view);
 
   async function copyTime() {
     try {
       await navigator.clipboard.writeText(
-        `${event.title}: ${display.day}, ${display.time} (${display.zone})`,
+        `${event.title}: ${display.day}, ${display.time}${display.zone ? ` (${display.zone})` : ''}`,
       );
       toast.success(t('final.copied'));
     } catch {
@@ -131,12 +134,18 @@ export function FinalizedSchedulePopover({ event, children }: FinalizedScheduleP
           </Button>
         </div>
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4">
+          {slots.length > 1 && <FinalizedSlotList event={event} slots={slots} activeId={slot.id} />}
           <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
-            <DetailItem icon={CalendarCheck2} label={t('final.date')}>{display.day}</DetailItem>
-            <DetailItem icon={Clock3} label={t('final.time')} className="tabular-nums">{display.time}</DetailItem>
-            <DetailItem icon={Globe2} label={t('final.timezone')} className="break-all">{display.zone}</DetailItem>
+            {slots.length === 1 && (
+              <>
+                <DetailItem icon={CalendarCheck2} label={t('final.date')}>{display.day}</DetailItem>
+                <DetailItem icon={Clock3} label={t('final.time')} className="tabular-nums">{display.time}</DetailItem>
+              </>
+            )}
+            {display.zone && <DetailItem icon={Globe2} label={t('final.timezone')} className="break-all">{display.zone}</DetailItem>}
             <DetailItem icon={Users} label={t('final.meeting')}>
-              {t('duration.minutes', { count: duration })} · {t('common.participants', { count: event.participants.length })}
+              {slots.length === 1 && duration !== null && `${t('duration.minutes', { count: duration })} · `}
+              {t('common.participants', { count: event.participants.length })}
             </DetailItem>
           </dl>
           {/* Tiêu đề đã ghi "Lịch đã chốt" nên không cần thêm dòng xác nhận; link họp nằm trong nút Tham gia */}

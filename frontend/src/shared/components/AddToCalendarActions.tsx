@@ -9,6 +9,7 @@ import { EventStatus } from '@/shared/constants'
 import { useT } from '@/shared/i18n'
 import { buildCalendarDownloadUrl, buildGoogleCalendarUrl } from '@/shared/lib/calendar'
 import type { EventDetail } from '@/shared/types'
+import { getFinalSlotLabel, getFinalSlots } from '@/features/heatmap/finalSlots'
 import { meetingProvider } from '@/features/heatmap/meetingLink'
 
 const iconMotion = 'motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out'
@@ -36,9 +37,11 @@ export function AddToCalendarActions({
   className?: string
 }) {
   const t = useT()
-  if (event.status !== EventStatus.Finalized || !event.finalSchedule) return null
+  if (event.status !== EventStatus.Finalized) return null
+  const slots = getFinalSlots(event)
+  if (!slots.length) return null
+  const mainSlots = slots.filter((slot) => slot.role === 'main')
   const { meetingUrl } = event
-  const googleUrl = buildGoogleCalendarUrl(event, event.finalSchedule)
   const provider = meetingUrl ? meetingProvider(meetingUrl) : null
   const joinLabel = provider === 'google' ? 'calendar.joinMeet' : provider === 'jitsi' ? 'calendar.joinJitsi' : 'calendar.joinMeeting'
 
@@ -52,33 +55,39 @@ export function AddToCalendarActions({
           </a>
         </Button>
       )}
-      <div className={cn('flex items-center gap-2', compact ? 'min-w-0' : 'contents')}>
-      {googleUrl && (
-        <Button
-          size="sm"
-          variant={compact ? 'outline' : 'default'}
-          className={cn('group/calendar hover-shine rounded-full', compact && 'min-w-0 flex-1')}
-          asChild
-        >
-          <a
-            href={googleUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackEvent('add_to_google_calendar', { source })}
+      <div className={cn(compact ? 'flex min-w-0 flex-wrap items-center gap-2' : 'contents')}>
+      {mainSlots.map((slot) => {
+        const googleUrl = buildGoogleCalendarUrl(event, slot)
+        if (!googleUrl) return null
+        const label = getFinalSlotLabel(slot, slots)
+        return (
+          <Button
+            key={slot.id}
+            size="sm"
+            variant={compact ? 'outline' : 'default'}
+            className={cn('group/calendar hover-shine rounded-full', compact && 'min-w-0 flex-1')}
+            asChild
           >
-            <CalendarPlus aria-hidden="true" />
-            {t(compact ? 'calendar.googleShort' : 'calendar.google')}
-            <ArrowUpRight
-              className={cn(
-                'opacity-70',
-                iconMotion,
-                'motion-safe:group-hover/calendar:translate-x-0.5 motion-safe:group-hover/calendar:-translate-y-0.5 motion-safe:group-focus-visible/calendar:translate-x-0.5 motion-safe:group-focus-visible/calendar:-translate-y-0.5',
-              )}
-              aria-hidden="true"
-            />
-          </a>
-        </Button>
-      )}
+            <a
+              href={googleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackEvent('add_to_google_calendar', { source })}
+            >
+              <CalendarPlus aria-hidden="true" />
+              {t(compact ? 'calendar.googleShort' : 'calendar.google')}{label && ` · ${label}`}
+              <ArrowUpRight
+                className={cn(
+                  'opacity-70',
+                  iconMotion,
+                  'motion-safe:group-hover/calendar:translate-x-0.5 motion-safe:group-hover/calendar:-translate-y-0.5 motion-safe:group-focus-visible/calendar:translate-x-0.5 motion-safe:group-focus-visible/calendar:-translate-y-0.5',
+                )}
+                aria-hidden="true"
+              />
+            </a>
+          </Button>
+        )
+      })}
       <Button
         variant="outline"
         size="sm"
