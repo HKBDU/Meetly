@@ -76,6 +76,8 @@ export interface ParticipantAccess {
   eventStatus: number
   revision: number
   timeSlots: TimeSlotRange[]
+  /** Ngày rảnh đã lưu ("YYYY-MM-DD") của event theo ngày; BE bản cũ không có */
+  availableDays?: string[]
 }
 
 export interface MyParticipant {
@@ -83,6 +85,8 @@ export interface MyParticipant {
   username: string
   isAdmin: boolean
   timeSlots: TimeSlotRange[]
+  /** Ngày rảnh đã lưu ("YYYY-MM-DD") của event theo ngày; BE bản cũ không có */
+  availableDays?: string[]
   eventStatus: number
   revision: number
 }
@@ -90,7 +94,13 @@ export interface MyParticipant {
 export interface SaveAvailabilityRequest {
   /** Email nhận thông báo chốt lịch; BE REPLACE toàn bộ lịch nên gửi kèm lịch hiện tại */
   email?: string
+  /** Event theo ngày phải gửi mảng rỗng */
   timeSlots: TimeSlotRange[]
+  /**
+   * Event theo ngày: thay toàn bộ ngày rảnh. Bỏ trường này thì BE giữ nguyên ngày đã lưu
+   * (dùng khi chỉ đăng ký email)
+   */
+  availableDays?: string[]
 }
 
 export function getEvent(shortCode: string): Promise<EventDetail> {

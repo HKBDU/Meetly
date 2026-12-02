@@ -483,4 +483,7 @@ export const vi: Record<RequiredKey, string> = {
   'dayMode.daysHint': 'Chỉ bấm ngày rảnh. Hợp với đi chơi, du lịch.',
   'dayMode.datesOnly': '"Cả ngày" chỉ dùng được với Ngày cụ thể.',
   'dayMode.allDaySummary': 'Cả ngày',
+  'dayMode.pickHint': 'Bấm hoặc kéo qua các ngày bạn rảnh.',
+  'dayMode.freeCount': 'Rảnh {count}/{total} ngày',
+  'dayMode.selectAll': 'Rảnh tất cả',
 }

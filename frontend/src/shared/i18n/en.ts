@@ -483,6 +483,9 @@ export const en = {
   'dayMode.daysHint': 'Just tap the days you are free. Good for trips.',
   'dayMode.datesOnly': 'Whole days only works with specific dates.',
   'dayMode.allDaySummary': 'Whole days',
+  'dayMode.pickHint': 'Tap or drag across the days you are free.',
+  'dayMode.freeCount': 'Free {count} of {total} days',
+  'dayMode.selectAll': 'Free every day',
 } as const
 
 export type MessageKey = keyof typeof en

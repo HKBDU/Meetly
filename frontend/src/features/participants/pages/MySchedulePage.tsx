@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { getMyParticipant } from '@/shared/api/events'
+import { DaySchedule } from '@/features/dayMode/components/DaySchedule'
+import { isDayEvent } from '@/features/dayMode/granularity'
+import { EventStatus } from '@/shared/constants'
 import { BusyImportDraftActions, BusyImportDraftNotice } from '@/features/participants/components/BusyImportDraftBar'
 import { EventInfoBar } from '@/features/participants/components/EventInfoBar'
 import { RealtimeStatus } from '@/shared/components/RealtimeStatus'
@@ -17,8 +20,20 @@ import { PageLoader } from '@/shared/components/MeetlyLoader'
 import { useT } from '@/shared/i18n'
 import { useEventOutlet } from './eventOutlet'
 
-/** Màn lịch cá nhân `/e/:shortCode/me` */
+/** Màn lịch cá nhân `/e/:shortCode/me`: event theo ngày chọn ngày rảnh trên lịch tháng, còn lại tô lưới giờ */
 export function MySchedulePage() {
+  const { shortCode, event } = useEventOutlet()
+  if (!isDayEvent(event)) return <HourSchedulePage />
+  return (
+    <div className="flex flex-col">
+      <EventInfoBar event={event} locked={event.status !== EventStatus.Open} />
+      <RealtimeStatus shortCode={event.shortCode} />
+      <DaySchedule shortCode={shortCode} event={event} />
+    </div>
+  )
+}
+
+function HourSchedulePage() {
   const t = useT()
   const { shortCode, event } = useEventOutlet()
   const grid = useScheduleGrid(event)

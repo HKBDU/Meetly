@@ -1,0 +1,53 @@
+import { useCallback, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
+
+import { trackEvent } from '@/lib/analytics'
+import { saveAvailability } from '@/shared/api/events'
+import { t } from '@/shared/i18n'
+import { useDebouncedCallback } from '@/shared/hooks'
+import { useParticipantStore } from '@/features/participants/store'
+import { useDayVoteStore } from '../store'
+
+/** Gộp nhiều lần bấm / kéo liên tiếp thành 1 lần lưu, giống lưới giờ */
+const AUTO_SAVE_DEBOUNCE_MS = 600
+
+/**
+ * Tự lưu ngày rảnh của event theo ngày sau khi người dùng dừng thao tác.
+ * Lần lưu thành công đầu tiên mở popup xin email, giống lưới giờ.
+ */
+export function useAutoSaveDays(shortCode: string, locked: boolean) {
+  const [isSavePending, setIsSavePending] = useState(false)
+
+  const { mutate, isPending } = useMutation({
+    // BE từ chối `timeSlots` khác rỗng với event theo ngày
+    mutationFn: (availableDays: string[]) => saveAvailability(shortCode, { timeSlots: [], availableDays }),
+    onSuccess: () => {
+      const { hasSavedOnce, hasEmailSubscribed, markSavedOnce, openEmailDialog } = useParticipantStore.getState()
+      toast.success(t('schedule.saved'), { id: 'auto-save-schedule', duration: 1500 })
+      if (!hasSavedOnce) {
+        markSavedOnce()
+        trackEvent('save_availability', { granularity: 'days' })
+        if (!hasEmailSubscribed) openEmailDialog()
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message, { id: 'auto-save-schedule' })
+    },
+  })
+
+  const saveNow = useCallback(() => {
+    setIsSavePending(false)
+    if (locked) return
+    mutate(useDayVoteStore.getState().freeDays)
+  }, [locked, mutate])
+
+  const debouncedSaveNow = useDebouncedCallback(saveNow, AUTO_SAVE_DEBOUNCE_MS)
+
+  const triggerAutoSave = useCallback(() => {
+    setIsSavePending(true)
+    debouncedSaveNow()
+  }, [debouncedSaveNow])
+
+  return { triggerAutoSave, isSaving: isSavePending || isPending }
+}
