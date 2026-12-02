@@ -472,4 +472,15 @@ export const vi: Record<RequiredKey, string> = {
   'realtime.finalizedDesc': 'Lịch đã bị khoá và không thể chỉnh sửa nữa.',
   'realtime.reconnecting': 'Đang kết nối lại…',
   'realtime.reconnectingDesc': 'Lịch có thể chưa phải mới nhất.',
+
+  // Chế độ theo ngày
+  'dayMode.title': 'Mọi người chọn',
+  'dayMode.description': 'Chọn "Cả ngày" cho đi chơi, du lịch, khi không cần giờ cụ thể.',
+  'dayMode.label': 'Kiểu chọn lịch',
+  'dayMode.hours': 'Khung giờ',
+  'dayMode.hoursHint': 'Tô giờ rảnh theo ô 15 phút. Hợp với họp, học nhóm.',
+  'dayMode.days': 'Cả ngày',
+  'dayMode.daysHint': 'Chỉ bấm ngày rảnh. Hợp với đi chơi, du lịch.',
+  'dayMode.datesOnly': '"Cả ngày" chỉ dùng được với Ngày cụ thể.',
+  'dayMode.allDaySummary': 'Cả ngày',
 }

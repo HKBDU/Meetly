@@ -21,6 +21,17 @@ export interface HeatmapCellData {
   count: number
 }
 
+/** Người tham gia chọn khung giờ (`hours`) hay chỉ chọn cả ngày (`days`). Chỉ đặt được lúc tạo event */
+export type EventGranularity = 'hours' | 'days'
+
+/** Một ngày trong heatmap của event theo ngày */
+export interface DayHeatmapCell {
+  /** "YYYY-MM-DD" */
+  date: string
+  participants: string[]
+  count: number
+}
+
 export interface FinalSchedule {
   specificDate: string | null
   dayOfWeek: DayOfWeek | null
@@ -43,6 +54,10 @@ export interface EventDetail {
   revision: number
   participants: Participant[]
   heatmapGrid: HeatmapCellData[]
+  /** BE bản cũ chưa có trường này: coi như `hours` */
+  granularity?: EventGranularity
+  /** Mỗi ngày của event một ô; mảng rỗng với event theo giờ */
+  dayHeatmap?: DayHeatmapCell[]
   finalSchedule: FinalSchedule | null
   meetingUrl: string | null
   /**

@@ -1,6 +1,6 @@
 import { api, getApiErrorMessage } from '@/lib/axios'
 import { t, type MessageKey } from '@/shared/i18n'
-import type { DayOfWeek, EditableEvent, EventDetail, EventType, FinalSchedule } from '@/shared/types'
+import type { DayOfWeek, EditableEvent, EventDetail, EventGranularity, EventType, FinalSchedule } from '@/shared/types'
 
 /**
  * Mọi request của một event. Token của participant hiện tại do interceptor trong
@@ -30,6 +30,8 @@ export interface EventFieldsRequest {
 
 export interface CreateEventRequest extends EventFieldsRequest {
   admin: { username: string; password: string }
+  /** Mặc định `hours`. `days` chỉ đi với ngày cụ thể; BE bỏ qua khung giờ khi theo ngày */
+  granularity?: EventGranularity
 }
 
 /** `accessToken` là token admin của người vừa tạo event */

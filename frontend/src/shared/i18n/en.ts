@@ -472,6 +472,17 @@ export const en = {
   'realtime.finalizedDesc': 'Schedules are now locked and can no longer be edited.',
   'realtime.reconnecting': 'Reconnecting…',
   'realtime.reconnectingDesc': 'The schedule may be out of date.',
+
+  // Chế độ theo ngày
+  'dayMode.title': 'People pick',
+  'dayMode.description': 'Choose whole days for trips and outings, when the exact time does not matter.',
+  'dayMode.label': 'What people pick',
+  'dayMode.hours': 'Time slots',
+  'dayMode.hoursHint': 'Mark free times in 15-minute slots. Good for meetings.',
+  'dayMode.days': 'Whole days',
+  'dayMode.daysHint': 'Just tap the days you are free. Good for trips.',
+  'dayMode.datesOnly': 'Whole days only works with specific dates.',
+  'dayMode.allDaySummary': 'Whole days',
 } as const
 
 export type MessageKey = keyof typeof en
