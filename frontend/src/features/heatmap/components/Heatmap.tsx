@@ -4,12 +4,13 @@ import { timeToMinutes } from '@/lib/date-time'
 import { EventStatus, SLOT_MINUTES } from '@/shared/constants'
 import { buildRows, columnKey, getColumns, type TimeColumn, type TimeRow } from '@/shared/grid/model'
 import { TimeGrid } from '@/shared/grid/TimeGrid'
-import { useTimeView } from '@/shared/grid/time-view'
+import { describeRange, useTimeView } from '@/shared/grid/time-view'
 import type { ViewerCell, ViewerGrid } from '@/shared/grid/viewer-grid'
 import { useLocale, useT } from '@/shared/i18n'
 import type { EventDetail, FinalSchedule } from '@/shared/types'
 import { AVAILABILITY_LEVELS } from '../constants'
 import { getAvailabilityLevelClass } from '../availability'
+import { getFinalSlotAt, getFinalSlotLabel, getFinalSlots, toTimedSchedule } from '../finalSlots'
 import { rankedKey, type RankedTime } from '../suggestions'
 import type { SelectedCell } from '../types'
 import { HeatmapCell, type HeatmapCellHandlers, type RangeEdge } from './HeatmapCell'
@@ -89,11 +90,18 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
     return map
   }, [event.heatmapGrid])
 
-  const finalSchedule = event.status === EventStatus.Finalized ? event.finalSchedule : null
-  const finalizedCellCount = finalSchedule
-    ? Math.max(1, Math.ceil((timeToMinutes(finalSchedule.endTime) - timeToMinutes(finalSchedule.startTime)) / SLOT_MINUTES))
-    : 0
-  const finalizedTime = finalSchedule && view ? view.formatRange(finalSchedule).time : undefined
+  const finalSlots = useMemo(() => event.status === EventStatus.Finalized ? getFinalSlots(event) : [], [event])
+  const timedFinalSlots = new Map(finalSlots.flatMap((slot) => {
+    const schedule = toTimedSchedule(slot)
+    if (!schedule) return []
+    const duration = timeToMinutes(schedule.endTime) - timeToMinutes(schedule.startTime)
+    return [[slot.id, {
+      schedule,
+      cellCount: Math.max(1, Math.ceil(duration / SLOT_MINUTES)),
+      time: describeRange(view, schedule, event.timezone).time,
+      label: getFinalSlotLabel(slot, finalSlots),
+    }] as const]
+  }))
   const total = event.participants.length
 
   if (columns.length === 0)
@@ -127,7 +135,10 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
           const key = `${column.key}|${row.startTime}`
           const edge = (range: FinalSchedule | null) =>
             viewerCell && projected ? displayEdge(range, viewerCell, projected) : edgeOf(range, column, row)
-          const finalized = edge(finalSchedule)
+          const point = points.get(key)!
+          const finalSlot = getFinalSlotAt(finalSlots, point)
+          const finalDisplay = finalSlot && timedFinalSlots.get(finalSlot.id)
+          const finalized = edge(finalDisplay?.schedule ?? null)
           let suggestion: RangeEdge = null
           let suggestionRank: number | undefined
           let suggestionHighlighted = false
@@ -141,7 +152,7 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
           return (
             <HeatmapCell
               key={viewerCell?.columnKey ?? column.key}
-              point={points.get(key)!}
+              point={point}
               viewerCell={viewerCell}
               inspected={inspected?.column.key === column.key && inspected.row.startTime === row.startTime}
               names={namesByCell.get(key) ?? EMPTY}
@@ -153,8 +164,10 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
               suggestionHighlighted={suggestionHighlighted}
               finalized={finalized}
               finalizedEvent={finalized ? event : undefined}
-              finalizedCellCount={viewerCell ? 1 : finalizedCellCount}
-              finalizedTime={finalizedTime}
+              finalizedSlot={finalSlot}
+              finalizedCellCount={viewerCell ? 1 : finalDisplay?.cellCount}
+              finalizedTime={finalDisplay?.time}
+              finalizedLabel={finalDisplay?.label}
               handlers={handlers}
               locale={locale}
             />
