@@ -60,6 +60,9 @@ export interface AvailabilityDetailsProps {
   onMouseLeave?: () => void
   /** Bỏ ô đang xem (cả khi đã ghim bằng cách bấm/chạm) */
   onClose?: () => void
+  /** Lời hướng dẫn khi chưa chọn ô; mặc định là câu của lưới giờ */
+  emptyTitle?: string
+  emptyHint?: string
 }
 
 export interface ScheduleControlsProps {

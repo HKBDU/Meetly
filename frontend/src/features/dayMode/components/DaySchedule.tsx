@@ -116,7 +116,7 @@ export function DaySchedule({ shortCode, event }: { shortCode: string; event: Ev
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-xl">
+      <div className="mx-auto w-full max-w-4xl">
         <DayAvailabilityCalendar eventDays={eventDays} value={visibleFreeDays} onChange={change} locked={locked} />
       </div>
     </div>

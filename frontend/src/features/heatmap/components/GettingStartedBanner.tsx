@@ -17,8 +17,10 @@ interface GettingStartedBannerProps {
 export function GettingStartedBanner({ event, currentUsername, onInvite, onOpenMySchedule }: GettingStartedBannerProps) {
   const t = useT()
   const othersJoined = event.participants.filter((person) => person.username !== currentUsername).length
+  // Event theo ngày có lịch rảnh trong `dayHeatmap`, `heatmapGrid` rỗng
   const hasMyAvailability =
-    !currentUsername || event.heatmapGrid.some((cell) => cell.participants.includes(currentUsername))
+    !currentUsername ||
+    [...event.heatmapGrid, ...(event.dayHeatmap ?? [])].some((cell) => cell.participants.includes(currentUsername))
 
   if (othersJoined > 0 && hasMyAvailability) return null
 

@@ -486,6 +486,17 @@ export const en = {
   'dayMode.pickHint': 'Tap or drag across the days you are free.',
   'dayMode.freeCount': 'Free {count} of {total} days',
   'dayMode.selectAll': 'Free every day',
+  'dayMode.heatmapCaption': 'Availability by day. Hover, tap, or use Tab to see who is free.',
+  'dayMode.cellLabel': '{day}: {count} of {total} free',
+  'dayMode.bestTitle': 'Best days',
+  'dayMode.lengthLabel': 'Number of days in a row',
+  'dayMode.lengthChip': '{count}d',
+  'dayMode.ranked': 'Ranked days',
+  'dayMode.noneForSelected': 'No days work for everyone you selected. Try removing someone or fewer days.',
+  'dayMode.noneForLength': 'No run of days fits yet. Try fewer days.',
+  'dayMode.closest': 'No days work for everyone, so these are the closest.',
+  'dayMode.detailsTitle': 'Day details',
+  'dayMode.detailsHint': 'Hover over or tap a day on the calendar to see who is free.',
 } as const
 
 export type MessageKey = keyof typeof en

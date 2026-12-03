@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { trackEvent } from '@/lib/analytics'
 import { saveAvailability } from '@/shared/api/events'
 import { t } from '@/shared/i18n'
-import { useDebouncedCallback } from '@/shared/hooks'
+import { eventQueryKey, useDebouncedCallback } from '@/shared/hooks'
 import { useParticipantStore } from '@/features/participants/store'
 import { useDayVoteStore } from '../store'
 
@@ -18,11 +18,14 @@ const AUTO_SAVE_DEBOUNCE_MS = 600
  */
 export function useAutoSaveDays(shortCode: string, locked: boolean) {
   const [isSavePending, setIsSavePending] = useState(false)
+  const queryClient = useQueryClient()
 
   const { mutate, isPending } = useMutation({
     // BE từ chối `timeSlots` khác rỗng với event theo ngày
     mutationFn: (availableDays: string[]) => saveAvailability(shortCode, { timeSlots: [], availableDays }),
     onSuccess: () => {
+      // Chưa có realtime cho ngày rảnh: tải lại event để heatmap ở Overview có ngày vừa lưu
+      void queryClient.invalidateQueries({ queryKey: eventQueryKey(shortCode) })
       const { hasSavedOnce, hasEmailSubscribed, markSavedOnce, openEmailDialog } = useParticipantStore.getState()
       toast.success(t('schedule.saved'), { id: 'auto-save-schedule', duration: 1500 })
       if (!hasSavedOnce) {
