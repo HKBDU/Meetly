@@ -4,6 +4,7 @@ import { Link, useMatch, useNavigate } from 'react-router-dom'
 import { useParticipantStore } from '@/features/participants/store'
 import { cn } from '@/lib/utils'
 import { ChristmasLights, SantaHat } from '@/shared/components/Christmas'
+import { MaintenanceBanner } from '@/shared/components/MaintenanceBanner'
 import { Button } from '@/shared/components/ui'
 import { useLocale, useT } from '@/shared/i18n'
 import { useChristmas } from '@/shared/lib/season'
@@ -22,6 +23,7 @@ export function AppHeader() {
 
   return (
     <header className="surface-glass sticky top-0 z-30 border-b border-border/60">
+      <MaintenanceBanner />
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4">
         <Link to="/" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
           <span className="relative shrink-0">
