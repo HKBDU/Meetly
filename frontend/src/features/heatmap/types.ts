@@ -60,6 +60,9 @@ export interface AvailabilityDetailsProps {
   onMouseLeave?: () => void
   /** Bỏ ô đang xem (cả khi đã ghim bằng cách bấm/chạm) */
   onClose?: () => void
+  /** Lời hướng dẫn khi chưa chọn ô; mặc định là câu của lưới giờ */
+  emptyTitle?: string
+  emptyHint?: string
 }
 
 export interface ScheduleControlsProps {
@@ -81,7 +84,8 @@ export interface FinalizeDialogProps {
 }
 
 export interface EditEventDialogProps {
-  event: EditableEvent
+  /** `granularity` để form theo ngày ẩn khung giờ */
+  event: EditableEvent & Pick<EventDetail, 'granularity'>
   disabled?: boolean
   onSave: (payload: EditableEvent) => Promise<void>
 }

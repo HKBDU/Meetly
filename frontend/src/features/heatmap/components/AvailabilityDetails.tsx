@@ -19,6 +19,8 @@ export function AvailabilityDetails({
   onMouseEnter,
   onMouseLeave,
   onClose,
+  emptyTitle,
+  emptyHint,
 }: AvailabilityDetailsProps) {
   const t = useT();
 
@@ -30,8 +32,8 @@ export function AvailabilityDetails({
             <MousePointerClick className="size-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-semibold">{t('details.emptyTitle')}</p>
-            <p className="mt-0.5 text-sm text-muted-foreground">{t('details.emptyHint')}</p>
+            <p className="text-sm font-semibold">{emptyTitle ?? t('details.emptyTitle')}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{emptyHint ?? t('details.emptyHint')}</p>
           </div>
         </div>
       </Card>
@@ -56,7 +58,8 @@ export function AvailabilityDetails({
         <div className="min-w-0">
           <p className="truncate text-xs font-medium tracking-wide text-muted-foreground uppercase">{details.dayLabel}</p>
           <p className="text-base font-semibold tabular-nums">
-            {details.startTime} – {details.endTime}
+            {/* Event theo ngày không có giờ: chỉ hiện ngày ở dòng chính */}
+            {details.endTime ? `${details.startTime} – ${details.endTime}` : details.startTime}
           </p>
         </div>
         {onClose && (

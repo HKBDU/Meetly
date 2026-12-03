@@ -35,6 +35,8 @@ interface DaysFieldProps {
   onDatesChange: (dates: string[]) => void
   onWeekdaysChange: (weekdays: number[]) => void
   error?: string
+  /** Event theo ngày chỉ dùng ngày cụ thể: ẩn nút đổi loại */
+  typeLocked?: boolean
 }
 
 /** Chọn loại (ngày cụ thể / thứ hằng tuần), chọn nhanh và chọn chi tiết */
@@ -46,6 +48,7 @@ export function DaysField({
   onDatesChange,
   onWeekdaysChange,
   error,
+  typeLocked = false,
 }: DaysFieldProps) {
   const t = useT()
   const sortedDates = [...dates].sort()
@@ -54,31 +57,33 @@ export function DaysField({
 
   return (
     <div className="grid gap-4">
-      <div role="radiogroup" aria-label={t('days.typeLabel')} className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
-        {[
-          { type: EventType.Dates, label: t('days.specificDates'), short: t('days.datesShort') },
-          { type: EventType.Weekdays, label: t('days.weekdays'), short: t('days.weeklyShort') },
-        ].map((option) => {
-          const checked = eventType === option.type
-          return (
-            <button
-              key={option.type}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              onClick={() => onEventTypeChange(option.type)}
-              className={cn(
-                'rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition-all duration-200',
-                'focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
-                checked ? 'bg-card text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <span className="sm:hidden">{option.short}</span>
-              <span className="hidden sm:inline">{option.label}</span>
-            </button>
-          )
-        })}
-      </div>
+      {!typeLocked && (
+        <div role="radiogroup" aria-label={t('days.typeLabel')} className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
+          {[
+            { type: EventType.Dates, label: t('days.specificDates'), short: t('days.datesShort') },
+            { type: EventType.Weekdays, label: t('days.weekdays'), short: t('days.weeklyShort') },
+          ].map((option) => {
+            const checked = eventType === option.type
+            return (
+              <button
+                key={option.type}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                onClick={() => onEventTypeChange(option.type)}
+                className={cn(
+                  'rounded-full px-3 py-2 text-sm font-medium whitespace-nowrap transition-all duration-200',
+                  'focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
+                  checked ? 'bg-card text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <span className="sm:hidden">{option.short}</span>
+                <span className="hidden sm:inline">{option.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {eventType === EventType.Dates ? (
         <>

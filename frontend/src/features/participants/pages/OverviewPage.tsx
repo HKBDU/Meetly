@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { HeatmapPage } from '@/features/heatmap'
 import { trackEvent } from '@/lib/analytics'
 import { finalizeEvent, updateEvent, updateMeetingUrl } from '@/shared/api/events'
-import { patchEventCache } from '@/shared/hooks'
+import { eventQueryKey, patchEventCache } from '@/shared/hooks'
+import { isDayEvent } from '@/features/dayMode/granularity'
 import { useEventOutlet } from './eventOutlet'
 
 export function OverviewPage() {
@@ -23,6 +24,8 @@ export function OverviewPage() {
         await updateEvent(shortCode, payload)
         // Hiện ngay; lưới và revision mới sẽ tới qua realtime `EventUpdated`
         patchEventCache(queryClient, shortCode, (current) => ({ ...current, ...payload }))
+        // Chưa có realtime cho ngày rảnh: tải lại để heatmap ngày bỏ ngày bị xoá và có số người mới
+        if (isDayEvent(event)) void queryClient.invalidateQueries({ queryKey: eventQueryKey(shortCode) })
       }}
       onUpdateMeetingUrl={async (meetingUrl) => {
         const result = await updateMeetingUrl(shortCode, meetingUrl)

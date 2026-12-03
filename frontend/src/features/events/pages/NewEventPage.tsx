@@ -12,6 +12,8 @@ import { MeetlyLoader } from '@/shared/components/MeetlyLoader'
 import { Button } from '@/shared/components/ui/button'
 import { FieldError, FieldLabel } from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
+import { GranularityField } from '@/features/dayMode/components/GranularityField'
+import { EventType } from '@/shared/constants'
 import { DaysField } from '../components/DaysField'
 import { HoursField } from '../components/HoursField'
 import { createEventSchema, DEFAULT_CREATE_VALUES, toEventFields, type CreateEventFormValues } from '../schema'
@@ -22,12 +24,13 @@ const SECTION_OF_FIELD: Record<string, string> = {
   title: 'section-name',
   dates: 'section-days',
   weekdays: 'section-days',
+  granularity: 'section-mode',
   dailyStartTime: 'section-hours',
   dailyEndTime: 'section-hours',
   adminUsername: 'section-host',
   adminPassword: 'section-host',
 }
-const SECTION_ORDER = ['section-name', 'section-days', 'section-hours', 'section-host']
+const SECTION_ORDER = ['section-name', 'section-days', 'section-mode', 'section-hours', 'section-host']
 
 /** Một hàng trong form: nhãn + mô tả bên trái, điều khiển bên phải (xếp dọc trên mobile) */
 function Row({ id, title, description, children }: { id: string; title: string; description: string; children: ReactNode }) {
@@ -87,6 +90,7 @@ export function NewEventPage() {
       const username = form.adminUsername.trim()
       const created = await createEvent({
         ...toEventFields(form),
+        granularity: form.granularity,
         admin: { username, password: form.adminPassword },
       })
       useParticipantStore.getState().login({
@@ -96,7 +100,10 @@ export function NewEventPage() {
         isAdmin: created.isAdmin,
         accessToken: created.accessToken,
       })
-      trackEvent('create_event', { event_type: form.eventType === 1 ? 'dates' : 'weekdays' })
+      trackEvent('create_event', {
+        event_type: form.eventType === 1 ? 'dates' : 'weekdays',
+        granularity: form.granularity,
+      })
       navigate(`/e/${created.shortCode}/share`, { replace: true })
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : translate('api.createEvent'))
@@ -111,6 +118,10 @@ export function NewEventPage() {
 
   const days = dayCount(values)
   const minutes = dailyMinutes(values.dailyStartTime, values.dailyEndTime)
+  const byDay = values.granularity === 'days'
+  const hoursSummary = byDay
+    ? t('dayMode.allDaySummary')
+    : `${values.dailyStartTime} – ${values.dailyEndTime}`
   const submitContent = (
     <>
       {isSubmitting && <MeetlyLoader size="xs" tone="current" decorative />}
@@ -151,24 +162,41 @@ export function NewEventPage() {
                 eventType={values.eventType}
                 dates={values.dates}
                 weekdays={values.weekdays}
-                onEventTypeChange={(type) => setValue('eventType', type, validate)}
+                onEventTypeChange={(type) => {
+                  setValue('eventType', type, validate)
+                  // Theo ngày chỉ dùng với ngày cụ thể
+                  if (type !== EventType.Dates) setValue('granularity', 'hours', validate)
+                }}
                 onDatesChange={(next) => setValue('dates', next, validate)}
                 onWeekdaysChange={(next) => setValue('weekdays', next, validate)}
                 error={errors.dates?.message ?? errors.weekdays?.message}
               />
             </Row>
 
-            <Row id="section-hours" title={t('common.hoursTitle')} description={t('create.hoursHint')}>
-              <HoursField
-                start={values.dailyStartTime}
-                end={values.dailyEndTime}
-                onChange={(start, end) => {
-                  setValue('dailyStartTime', start, validate)
-                  setValue('dailyEndTime', end, validate)
-                }}
-                error={errors.dailyEndTime?.message}
-              />
-            </Row>
+            {/* Theo ngày chỉ dùng với ngày cụ thể; thứ hằng tuần chỉ có khung giờ nên không cần hỏi */}
+            {values.eventType === EventType.Dates && (
+              <Row id="section-mode" title={t('dayMode.title')} description={t('dayMode.description')}>
+                <GranularityField
+                  value={values.granularity}
+                  onChange={(next) => setValue('granularity', next, validate)}
+                  error={errors.granularity?.message}
+                />
+              </Row>
+            )}
+
+            {!byDay && (
+              <Row id="section-hours" title={t('common.hoursTitle')} description={t('create.hoursHint')}>
+                <HoursField
+                  start={values.dailyStartTime}
+                  end={values.dailyEndTime}
+                  onChange={(start, end) => {
+                    setValue('dailyStartTime', start, validate)
+                    setValue('dailyEndTime', end, validate)
+                  }}
+                  error={errors.dailyEndTime?.message}
+                />
+              </Row>
+            )}
 
             <Row id="section-host" title={t('create.host')} description={t('create.hostHint')}>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -211,8 +239,8 @@ export function NewEventPage() {
             <div>
               <dt className="text-xs text-muted-foreground">{t('common.hoursTitle')}</dt>
               <dd className="mt-0.5 tabular-nums">
-                {values.dailyStartTime} – {values.dailyEndTime}
-                <span className="text-muted-foreground"> · {describeDuration(minutes)}</span>
+                {hoursSummary}
+                {!byDay && <span className="text-muted-foreground"> · {describeDuration(minutes)}</span>}
               </dd>
             </div>
           </dl>
@@ -227,9 +255,7 @@ export function NewEventPage() {
         <div className="surface-glass sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
           <div className="min-w-0 flex-1 text-xs">
             <p className="truncate font-medium">{days > 0 ? t('common.days', { count: days }) : t('create.noDaysYet')}</p>
-            <p className="truncate text-muted-foreground tabular-nums">
-              {values.dailyStartTime} – {values.dailyEndTime}
-            </p>
+            <p className="truncate text-muted-foreground tabular-nums">{hoursSummary}</p>
           </div>
           <Button type="submit" size="lg" disabled={isSubmitting}>
             {submitContent}

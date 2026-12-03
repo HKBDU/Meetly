@@ -4,7 +4,7 @@ import { timeToMinutes } from '@/lib/date-time'
 import { EventType, INPUT_LIMITS } from '@/shared/constants'
 import { t, type MessageKey, type TranslateParams } from '@/shared/i18n'
 import type { EventFieldsRequest } from '@/shared/api/events'
-import type { DayOfWeek, EditableEvent } from '@/shared/types'
+import type { DayOfWeek, EditableEvent, EventGranularity } from '@/shared/types'
 
 /** Tối đa ~2 tháng ngày cụ thể; khớp `InputLimits.MaxAvailableDates` bên BE */
 export const MAX_AVAILABLE_DATES = 62
@@ -40,11 +40,25 @@ const hostFields = z.object({
     .max(INPUT_LIMITS.passwordMaxLength, msg('validation.passwordMax', { max: INPUT_LIMITS.passwordMaxLength })),
 })
 
-function refineEvent(data: z.infer<typeof eventFields>, ctx: z.RefinementCtx) {
+/** Người tham gia chọn khung giờ hay chỉ chọn cả ngày; chỉ có lúc tạo event */
+const granularityField = z.object({
+  granularity: z.enum(['hours', 'days']),
+})
+
+function refineEvent(
+  data: z.infer<typeof eventFields> & { granularity?: EventGranularity },
+  ctx: z.RefinementCtx,
+) {
   if (data.eventType === EventType.Dates && data.dates.length === 0)
     ctx.addIssue({ code: 'custom', path: ['dates'], message: t('validation.pickDate') })
   if (data.eventType === EventType.Weekdays && data.weekdays.length === 0)
     ctx.addIssue({ code: 'custom', path: ['weekdays'], message: t('validation.pickWeekday') })
+  if (data.granularity === 'days') {
+    // BE chỉ nhận theo ngày với ngày cụ thể; khung giờ bị bỏ qua nên không cần kiểm tra
+    if (data.eventType !== EventType.Dates)
+      ctx.addIssue({ code: 'custom', path: ['granularity'], message: t('dayMode.datesOnly') })
+    return
+  }
   if (!(timeToMinutes(data.dailyStartTime) < timeToMinutes(data.dailyEndTime)))
     ctx.addIssue({ code: 'custom', path: ['dailyEndTime'], message: t('validation.endAfterStart') })
 }
@@ -53,8 +67,11 @@ function refineEvent(data: z.infer<typeof eventFields>, ctx: z.RefinementCtx) {
 export const eventFormSchema = eventFields.superRefine(refineEvent)
 export type EventFormValues = z.infer<typeof eventFormSchema>
 
-/** Tạo event: thông tin event + tài khoản host trên cùng một trang */
-export const createEventSchema = eventFields.extend(hostFields.shape).superRefine(refineEvent)
+/** Tạo event: thông tin event + chế độ chọn + tài khoản host trên cùng một trang */
+export const createEventSchema = eventFields
+  .extend(granularityField.shape)
+  .extend(hostFields.shape)
+  .superRefine(refineEvent)
 export type CreateEventFormValues = z.infer<typeof createEventSchema>
 
 export const DEFAULT_EVENT_VALUES: EventFormValues = {
@@ -68,6 +85,7 @@ export const DEFAULT_EVENT_VALUES: EventFormValues = {
 
 export const DEFAULT_CREATE_VALUES: CreateEventFormValues = {
   ...DEFAULT_EVENT_VALUES,
+  granularity: 'hours',
   adminUsername: '',
   adminPassword: '',
 }

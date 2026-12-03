@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { DayHeatmapWorkspace } from '@/features/dayMode/components/DayHeatmapWorkspace'
+import { isDayEvent } from '@/features/dayMode/granularity'
 import { EventStatus } from '@/shared/constants'
 import { t } from '@/shared/i18n'
 import type { EditableEvent } from '@/shared/types'
@@ -89,19 +91,23 @@ export function HeatmapPage({
         />
       )}
 
-      <HeatmapWorkspace
-        key={workspaceKey}
-        event={event}
-        canEdit={canEdit}
-        bestTimes={bestTimes}
-        duration={duration}
-        mustInclude={mustInclude}
-        onDurationChange={setDuration}
-        onMustIncludeChange={setMustInclude}
-        pending={pending}
-        onFinalize={onFinalize}
-        onPendingChange={setPending}
-      />
+      {isDayEvent(event) ? (
+        <DayHeatmapWorkspace key={workspaceKey} event={event} canEdit={canEdit} />
+      ) : (
+        <HeatmapWorkspace
+          key={workspaceKey}
+          event={event}
+          canEdit={canEdit}
+          bestTimes={bestTimes}
+          duration={duration}
+          mustInclude={mustInclude}
+          onDurationChange={setDuration}
+          onMustIncludeChange={setMustInclude}
+          pending={pending}
+          onFinalize={onFinalize}
+          onPendingChange={setPending}
+        />
+      )}
     </div>
   )
 }

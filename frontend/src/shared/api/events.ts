@@ -1,6 +1,6 @@
 import { api, getApiErrorMessage } from '@/lib/axios'
 import { t, type MessageKey } from '@/shared/i18n'
-import type { DayOfWeek, EditableEvent, EventDetail, EventType, FinalSchedule } from '@/shared/types'
+import type { DayOfWeek, EditableEvent, EventDetail, EventGranularity, EventType, FinalSchedule } from '@/shared/types'
 
 /**
  * Mọi request của một event. Token của participant hiện tại do interceptor trong
@@ -30,6 +30,8 @@ export interface EventFieldsRequest {
 
 export interface CreateEventRequest extends EventFieldsRequest {
   admin: { username: string; password: string }
+  /** Mặc định `hours`. `days` chỉ đi với ngày cụ thể; BE bỏ qua khung giờ khi theo ngày */
+  granularity?: EventGranularity
 }
 
 /** `accessToken` là token admin của người vừa tạo event */
@@ -73,6 +75,8 @@ export interface ParticipantAccess {
   eventStatus: number
   revision: number
   timeSlots: TimeSlotRange[]
+  /** Ngày rảnh đã lưu ("YYYY-MM-DD") của event theo ngày; BE bản cũ không có */
+  availableDays?: string[]
 }
 
 export interface MyParticipant {
@@ -80,6 +84,8 @@ export interface MyParticipant {
   username: string
   isAdmin: boolean
   timeSlots: TimeSlotRange[]
+  /** Ngày rảnh đã lưu ("YYYY-MM-DD") của event theo ngày; BE bản cũ không có */
+  availableDays?: string[]
   eventStatus: number
   revision: number
 }
@@ -87,7 +93,13 @@ export interface MyParticipant {
 export interface SaveAvailabilityRequest {
   /** Email nhận thông báo chốt lịch; BE REPLACE toàn bộ lịch nên gửi kèm lịch hiện tại */
   email?: string
+  /** Event theo ngày phải gửi mảng rỗng */
   timeSlots: TimeSlotRange[]
+  /**
+   * Event theo ngày: thay toàn bộ ngày rảnh. Bỏ trường này thì BE giữ nguyên ngày đã lưu
+   * (dùng khi chỉ đăng ký email)
+   */
+  availableDays?: string[]
 }
 
 export function getEvent(shortCode: string): Promise<EventDetail> {
