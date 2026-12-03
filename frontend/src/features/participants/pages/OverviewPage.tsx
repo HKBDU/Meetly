@@ -1,7 +1,9 @@
+import { isAxiosError } from 'axios'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { HeatmapPage } from '@/features/heatmap'
+import { finalizeEventWithCache } from '@/features/heatmap/selection'
 import { trackEvent } from '@/lib/analytics'
 import { finalizeEvent, updateEvent, updateMeetingUrl } from '@/shared/api/events'
 import { eventQueryKey, patchEventCache } from '@/shared/hooks'
@@ -35,15 +37,28 @@ export function OverviewPage() {
             : current,
         )
       }}
-      onFinalize={async (slot) => {
-        const result = await finalizeEvent(shortCode, slot)
-        trackEvent('finalize_event', { participants: event.participants.length })
-        patchEventCache(queryClient, shortCode, (current) =>
-          result.revision >= current.revision
-            ? { ...current, ...result, meetingUrl: result.meetingUrl ?? current.meetingUrl }
-            : current,
-        )
-        return result
+      onFinalize={async (payload) => {
+        try {
+          return await finalizeEventWithCache(
+            event,
+            payload,
+            (request) => finalizeEvent(shortCode, request),
+            (result) => {
+              trackEvent('finalize_event', { participants: event.participants.length })
+              patchEventCache(queryClient, shortCode, (current) =>
+                result.revision >= current.revision
+                  ? { ...current, ...result, meetingUrl: result.meetingUrl ?? current.meetingUrl }
+                  : current,
+              )
+            },
+          )
+        } catch (error) {
+          const cause = error instanceof Error ? error.cause : error
+          if (isAxiosError(cause) && cause.response?.status === 409) {
+            void queryClient.invalidateQueries({ queryKey: eventQueryKey(shortCode) })
+          }
+          throw error
+        }
       }}
     />
   )

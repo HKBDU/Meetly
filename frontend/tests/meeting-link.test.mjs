@@ -63,12 +63,16 @@ test('meeting link API uses event auth, supports clearing, and finalize keeps it
       meetingUrl: 'https://meet.google.com/abc', revision: 6,
     })
     assert.deepEqual(await updateMeetingUrl('A/B', null), { meetingUrl: null, revision: 7 })
-    const schedule = { specificDate: '2026-12-02', dayOfWeek: null, startTime: '19:00', endTime: '20:00' }
-    assert.equal((await finalizeEvent('A/B', schedule)).meetingUrl, null)
+    const payload = {
+      mode: 'series',
+      slots: [{ startDate: '2026-12-02', endDate: '2026-12-02', dayOfWeek: null, startTime: '19:00', endTime: '20:00' }],
+      meetingUrl: null,
+    }
+    assert.equal((await finalizeEvent('A/B', payload)).meetingUrl, null)
     assert.deepEqual(requests, [
       { url: '/events/A%2FB/meeting-url', method: 'put', auth: 'Bearer host-token', body: { meetingUrl: 'https://meet.google.com/abc' } },
       { url: '/events/A%2FB/meeting-url', method: 'put', auth: 'Bearer host-token', body: { meetingUrl: null } },
-      { url: '/events/A%2FB/finalize', method: 'post', auth: 'Bearer host-token', body: schedule },
+      { url: '/events/A%2FB/finalize', method: 'post', auth: 'Bearer host-token', body: payload },
     ])
 
     api.defaults.adapter = async (config) => {
