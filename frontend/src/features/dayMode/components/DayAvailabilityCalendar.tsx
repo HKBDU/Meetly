@@ -16,13 +16,15 @@ interface DayAvailabilityCalendarProps {
   value: readonly string[]
   onChange: (next: string[]) => void
   locked: boolean
+  /** Đang xem bản nháp nhập từ Google: ngày rảnh tô nhạt có sọc, giống lưới giờ */
+  draft?: boolean
 }
 
 /**
  * Lịch cá nhân của event theo ngày, cùng giao diện với heatmap ở Overview: bấm hoặc kéo qua các ngày để
  * đánh dấu rảnh. Chỉ ngày của event bấm được.
  */
-export function DayAvailabilityCalendar({ eventDays, value, onChange, locked }: DayAvailabilityCalendarProps) {
+export function DayAvailabilityCalendar({ eventDays, value, onChange, locked, draft = false }: DayAvailabilityCalendarProps) {
   const t = useT()
   const daySet = useMemo(() => new Set(eventDays), [eventDays])
   const [month, setMonth] = useState(() => monthOf([...eventDays].sort()[0]))
@@ -65,7 +67,9 @@ export function DayAvailabilityCalendar({ eventDays, value, onChange, locked }: 
               dayCellClass,
               'disabled:cursor-not-allowed',
               free
-                ? 'border-primary bg-primary text-primary-foreground shadow-soft'
+                ? draft
+                  ? 'border-primary/60 bg-heat-3 bg-[repeating-linear-gradient(135deg,transparent_0_4px,rgb(255_255_255/0.35)_4px_8px)] text-stone-950'
+                  : 'border-primary bg-primary text-primary-foreground shadow-soft'
                 : 'border-dashed border-foreground/25 bg-card text-foreground',
               !locked && !free && 'hover:border-primary hover:bg-primary/10',
             )}
@@ -81,7 +85,13 @@ export function DayAvailabilityCalendar({ eventDays, value, onChange, locked }: 
       footer={
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-3 rounded bg-primary" aria-hidden="true" />
+            <span
+              className={cn(
+                'size-3 rounded',
+                draft ? 'bg-heat-3 bg-[repeating-linear-gradient(135deg,transparent_0_2px,rgb(255_255_255/0.4)_2px_4px)]' : 'bg-primary',
+              )}
+              aria-hidden="true"
+            />
             {t('common.available')}
           </span>
           <span className="inline-flex items-center gap-1.5">

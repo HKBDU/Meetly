@@ -41,13 +41,16 @@ export function useAutoSaveDays(shortCode: string, locked: boolean) {
 
   const saveNow = useCallback(() => {
     setIsSavePending(false)
-    if (locked) return
+    // Bản nháp nhập từ Google chưa được xác nhận thì không gửi BE; bấm Áp dụng sẽ lưu lại
+    if (locked || useDayVoteStore.getState().draftFreeDays) return
     mutate(useDayVoteStore.getState().freeDays)
   }, [locked, mutate])
 
   const debouncedSaveNow = useDebouncedCallback(saveNow, AUTO_SAVE_DEBOUNCE_MS)
 
   const triggerAutoSave = useCallback(() => {
+    // Sửa trên bản nháp không cần lưu
+    if (useDayVoteStore.getState().draftFreeDays) return
     setIsSavePending(true)
     debouncedSaveNow()
   }, [debouncedSaveNow])

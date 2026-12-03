@@ -515,6 +515,7 @@ export const en = {
   'dayMode.copied': 'Final days copied.',
   'dayMode.copyFailed': 'Could not copy the final days.',
   'dayMode.editNote': 'People pick whole days for this event, so there are no hours to set.',
+  'dayMode.draftHint': 'Days busy for 7 hours or more between 8 AM and 10 PM are marked busy. Check them, then tap Apply.',
 } as const
 
 export type MessageKey = keyof typeof en

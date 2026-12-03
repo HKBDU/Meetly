@@ -14,7 +14,7 @@ export interface BusyInterval {
 }
 
 /** Một đoạn bận trong một ngày, theo giờ địa phương của event */
-interface DaySegment {
+export interface DaySegment {
   date: string
   dayOfWeek: number
   /** Phút tính từ 00:00, `end` tối đa 1440 */
@@ -73,7 +73,7 @@ function isoWeekday(date: string): number {
 }
 
 /** Cắt một khoảng bận thành từng đoạn theo ngày (khoảng bận qua nửa đêm thành 2 đoạn trở lên) */
-function splitIntoDaySegments(interval: BusyInterval, timeZone: string): DaySegment[] {
+export function splitIntoDaySegments(interval: BusyInterval, timeZone: string): DaySegment[] {
   const startInstant = new Date(interval.start)
   const endInstant = new Date(interval.end)
   if (Number.isNaN(startInstant.getTime()) || Number.isNaN(endInstant.getTime())) return []
