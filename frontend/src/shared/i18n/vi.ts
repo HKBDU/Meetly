@@ -61,6 +61,12 @@ export const vi: Record<RequiredKey, string> = {
   'season.turnOff': 'Tắt hiệu ứng Giáng sinh',
   'season.turnOn': 'Bật hiệu ứng Giáng sinh',
   'season.greeting': 'Chúc bạn Giáng sinh an lành',
+  'maintenance.label': 'Bảo trì',
+  'maintenance.upcoming':
+    'Thông báo bảo trì: Meetly sẽ tạm ngưng hoạt động từ {start} đến {end} ngày {date}. Dữ liệu sự kiện và lịch rảnh của bạn vẫn được giữ nguyên. Cảm ơn bạn đã thông cảm!',
+  'maintenance.ongoing':
+    'Meetly đang bảo trì hệ thống, dự kiến hoạt động lại lúc {end} ngày {date}. Dữ liệu sự kiện và lịch rảnh của bạn vẫn được giữ nguyên. Cảm ơn bạn đã kiên nhẫn!',
+  'maintenance.dismiss': 'Ẩn thông báo bảo trì',
   'footer.tagline': 'Tìm thời gian ai cũng rảnh, chỉ với một link.',
   'footer.product': 'Sản phẩm',
   'footer.legal': 'Pháp lý',
