@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
+import { avatarTone } from '@/shared/lib/avatarTone'
+import { useRealtimeLost } from '@/shared/hooks/useRealtimeLost'
 import { useT } from '@/shared/i18n'
 import { useEventActivity } from '@/shared/lib/eventActivity'
 import type { Participant } from '@/shared/types'
@@ -8,14 +10,6 @@ import type { Participant } from '@/shared/types'
 /** Một người được coi là "vừa hoạt động" trong chừng này thời gian */
 const ACTIVE_MS = 8000
 const VISIBLE = 6
-const TONES = ['bg-sky-500', 'bg-violet-500', 'bg-amber-500', 'bg-rose-500', 'bg-indigo-500', 'bg-orange-500', 'bg-teal-500', 'bg-fuchsia-500']
-
-/** Mỗi tên luôn ra cùng một màu */
-function toneOf(name: string) {
-  let hash = 0
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) | 0
-  return TONES[Math.abs(hash) % TONES.length]
-}
 
 interface LiveActivityProps {
   shortCode: string
@@ -30,6 +24,7 @@ interface LiveActivityProps {
 export function LiveActivity({ shortCode, participants, currentUsername }: LiveActivityProps) {
   const t = useT()
   const items = useEventActivity((state) => state.items)
+  const lost = useRealtimeLost(shortCode)
   const [now, setNow] = useState(() => Date.now())
 
   const recent = items.filter(
@@ -72,7 +67,7 @@ export function LiveActivity({ shortCode, participants, currentUsername }: LiveA
             title={username}
             className={cn(
               'grid size-7 place-items-center rounded-full border-2 border-background text-[11px] font-semibold text-white uppercase transition-shadow duration-300',
-              toneOf(username),
+              avatarTone(username),
               activeNames.has(username) && 'z-10 animate-pulse ring-2 ring-primary ring-offset-1 ring-offset-background',
             )}
           >
@@ -87,11 +82,23 @@ export function LiveActivity({ shortCode, participants, currentUsername }: LiveA
       </div>
       <p aria-live="polite" className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="relative flex size-2 shrink-0">
-          {latest && <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand/60 motion-reduce:animate-none" />}
-          <span className={cn('relative size-2 rounded-full', latest ? 'bg-brand' : 'bg-brand/40')} />
+          {(latest || lost) && (
+            <span
+              className={cn(
+                'absolute inline-flex size-full animate-ping rounded-full motion-reduce:animate-none',
+                lost ? 'bg-amber-500/60' : 'bg-brand/60',
+              )}
+            />
+          )}
+          <span className={cn('relative size-2 rounded-full', lost ? 'bg-amber-500' : latest ? 'bg-brand' : 'bg-brand/40')} />
         </span>
-        <span key={latest?.id ?? 'idle'} className="truncate duration-300 animate-in fade-in">
-          {latest ? t(`activity.${latest.kind}`, { name: latest.name }) : t('activity.live')}
+        {/* Mất kết nối thì không được ghi "đang cập nhật trực tiếp" */}
+        <span key={lost ? 'lost' : (latest?.id ?? 'idle')} className="truncate duration-300 animate-in fade-in">
+          {lost
+            ? `${t('realtime.reconnecting')} ${t('realtime.reconnectingDesc')}`
+            : latest
+              ? t(`activity.${latest.kind}`, { name: latest.name })
+              : t('activity.live')}
         </span>
       </p>
     </div>

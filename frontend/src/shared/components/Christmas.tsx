@@ -1,4 +1,7 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+
+import { cn } from '@/lib/utils'
+import { onCelebrate } from '@/shared/lib/celebrate'
 
 /*
  * Trang trí mùa Giáng sinh. Chỉ render khi `useChristmas().active`; mọi thứ ở đây là trang trí
@@ -161,7 +164,7 @@ export function SnowCap({ className }: { className?: string }) {
       viewBox="0 0 672 40"
       preserveAspectRatio="none"
       aria-hidden="true"
-      className={`pointer-events-none absolute -top-[14px] -left-1 h-10 w-[calc(100%+0.5rem)] ${className ?? ''}`}
+      className={cn('pointer-events-none absolute -top-[14px] -left-1 h-10 w-[calc(100%+0.5rem)]', className)}
     >
       <path d={SNOW_CAP} transform="translate(0 2.5)" fill="var(--snow-cap-shade)" />
       <path d={SNOW_CAP} fill="var(--snow-cap)" />
@@ -185,5 +188,71 @@ export function CapFigure({ src, className }: { src: string; className?: string 
       height={256}
       className={`xmas-sway pointer-events-none absolute drop-shadow-[0_8px_10px_rgb(0_0_0/0.2)] ${className ?? ''}`}
     />
+  )
+}
+
+
+const BURST_DOTS = Array.from({ length: 34 }, (_, index) => ({
+  left: seeded(index, 71) * 100,
+  size: 4 + seeded(index, 72) * 8,
+  fall: 1.8 + seeded(index, 73) * 1.4,
+  delay: seeded(index, 74) * 0.9,
+  sway: 10 + seeded(index, 75) * 24,
+}))
+const BURST_CRYSTALS = Array.from({ length: 10 }, (_, index) => ({
+  left: 4 + seeded(index, 81) * 92,
+  size: 16 + seeded(index, 82) * 14,
+  fall: 2.4 + seeded(index, 83) * 1.2,
+  delay: seeded(index, 84) * 0.7,
+  sway: 14 + seeded(index, 85) * 20,
+}))
+const BURST_MS = 4200
+
+/** Lớp tuyết một lần (gọi bằng `celebrateWithSnow`), mount ở layout gốc khi theme Giáng sinh bật; tự gỡ sau vài giây */
+export function SnowBurst() {
+  const [run, setRun] = useState(0)
+
+  useEffect(() => {
+    // Đang rơi thì bỏ qua lần gọi trùng (người chốt vừa nhận phản hồi API vừa nhận tin realtime)
+    return onCelebrate(() => setRun((current) => current || Date.now()))
+  }, [])
+
+  useEffect(() => {
+    if (!run) return
+    const timer = window.setTimeout(() => setRun(0), BURST_MS)
+    return () => window.clearTimeout(timer)
+  }, [run])
+
+  if (!run) return null
+  return (
+    <div key={run} aria-hidden="true" className="snow-burst pointer-events-none fixed inset-0 z-[60] overflow-hidden">
+      <SnowflakeSymbol />
+      {BURST_DOTS.map((flake, index) => (
+        <span
+          key={`d${index}`}
+          className="snow-burst-fall"
+          style={{ left: `${flake.left}%`, animationDuration: `${flake.fall}s`, animationDelay: `${flake.delay}s` }}
+        >
+          <span
+            className="snow-sway snow-dot"
+            style={{ width: flake.size, height: flake.size, animationDuration: '1.6s', '--sway': `${flake.sway}px` } as CSSProperties}
+          />
+        </span>
+      ))}
+      {BURST_CRYSTALS.map((flake, index) => (
+        <span
+          key={`c${index}`}
+          className="snow-burst-fall"
+          style={{ left: `${flake.left}%`, animationDuration: `${flake.fall}s`, animationDelay: `${flake.delay}s` }}
+        >
+          <svg
+            className="snow-sway snow-crystal"
+            style={{ width: flake.size, height: flake.size, animationDuration: '2s, 4s', '--sway': `${flake.sway}px` } as CSSProperties}
+          >
+            <use href="#meetly-snowflake" />
+          </svg>
+        </span>
+      ))}
+    </div>
   )
 }

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { describeRange, useTimeView } from '@/shared/grid/time-view'
 import { Button } from '@/shared/components/ui/button'
 import { useT, type Translate } from '@/shared/i18n'
+import { useChristmas } from '@/shared/lib/season'
 import type { Participant } from '@/shared/types'
 import { DURATION_OPTIONS } from '../constants'
 import { rankedKey, type RankedTime } from '../suggestions'
@@ -63,6 +64,7 @@ export function BestTimesPanel({
 }: BestTimesPanelProps) {
   const t = useT()
   const view = useTimeView()
+  const christmas = useChristmas().active
   const [showAllPeople, setShowAllPeople] = useState(false)
   const total = participants.length
   const visiblePeople = showAllPeople ? participants : participants.slice(0, PARTICIPANTS_COLLAPSED)
@@ -72,7 +74,8 @@ export function BestTimesPanel({
     onMustIncludeChange(mustInclude.includes(name) ? mustInclude.filter((item) => item !== name) : [...mustInclude, name])
 
   return (
-    <section aria-labelledby="best-times-heading" className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+    // Desktop: khung nằm trong cột dính có chiều cao giới hạn; tiêu đề và bộ lọc đứng yên, chỉ danh sách khung giờ cuộn
+    <section aria-labelledby="best-times-heading" className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5 lg:flex lg:max-h-full lg:min-h-0 lg:flex-col lg:overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id="best-times-heading" className="flex items-center gap-2 font-medium whitespace-nowrap">
           <Sparkles className="size-4 text-brand" aria-hidden="true" />
@@ -131,7 +134,7 @@ export function BestTimesPanel({
           {/* Mobile: thẻ cuộn ngang; desktop: danh sách dọc */}
           <ol
             aria-label={t('best.ranked')}
-            className="-mx-4 mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5 lg:mx-0 lg:grid lg:overflow-visible lg:px-0 lg:pb-0"
+            className="-mx-4 mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5 lg:mx-0 lg:grid lg:min-h-28 lg:snap-none lg:overflow-x-visible lg:overflow-y-auto lg:overscroll-contain lg:px-0 lg:pb-0"
           >
             {times.map((slot, index) => {
               const key = rankedKey(slot)
@@ -151,14 +154,24 @@ export function BestTimesPanel({
                   onClick={() => onHighlight(slot)}
                 >
                   <div className="flex items-start gap-3">
-                    <span
-                      className={cn(
-                        'grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums',
-                        index === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                      )}
-                    >
-                      {index + 1}
-                    </span>
+                    {christmas && index === 0 ? (
+                      // Mùa Giáng sinh: hạng 1 là ngôi sao vàng lấp lánh như ở trang chủ
+                      <span className="relative grid size-6 shrink-0 place-items-center">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" className="xmas-star absolute -inset-1 size-8 text-festive-gold">
+                          <path d="M12 1l2.6 7.4L22 11l-7.4 2.6L12 21l-2.6-7.4L2 11l7.4-2.6z" fill="currentColor" />
+                        </svg>
+                        <span className="relative text-[10px] font-bold text-amber-950 tabular-nums">1</span>
+                      </span>
+                    ) : (
+                      <span
+                        className={cn(
+                          'grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums',
+                          index === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                        )}
+                      >
+                        {index + 1}
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">{display.day}</p>
                       <p className="text-sm text-muted-foreground tabular-nums">

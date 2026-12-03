@@ -229,7 +229,7 @@ test('inspected cell details can be shown by hover or tap and dismissed after le
       suggestion: null,
       finalized: null,
       handlers: {
-        inspect: (cellPoint, names, count) => inspected.push({ cellPoint, names, count }),
+        inspect: (cellPoint, names, count, mode) => inspected.push({ cellPoint, names, count, mode }),
         inspectEnd: () => { leaveCount += 1; },
         start: () => undefined,
         extend: () => undefined,
@@ -240,16 +240,20 @@ test('inspected cell details can be shown by hover or tap and dismissed after le
 
     button.props.onFocus();
     button.props.onClick({ detail: 1 });
-    button.props.onMouseLeave();
+    button.props.onPointerLeave();
 
-    assert.equal(inspected.length, 2);
+    button.props.onPointerEnter({ pointerType: 'mouse' });
+    button.props.onPointerEnter({ pointerType: 'touch' });
+
+    // Bàn phím, bấm (ghim) và rê chuột báo kiểu khác nhau; chạm không tính là rê chuột
+    assert.deepEqual(inspected.map(({ mode }) => mode), ['focus', 'pin', 'hover']);
     assert.equal(leaveCount, 1);
   } finally {
     await server.close();
   }
 });
 
-test('participant details render nothing without an active cell', async () => {
+test('participant details show a hint without an active cell, so the column does not jump', async () => {
   const server = await createTestServer();
   try {
     const { AvailabilityDetails } = await server.ssrLoadModule(
@@ -259,17 +263,18 @@ test('participant details render nothing without an active cell', async () => {
       createElement(AvailabilityDetails, {
         details: null,
         participants: [],
-        keyParticipant: null,
+        highlighted: [],
       }),
     );
 
-    assert.equal(html, '');
+    assert.match(html, /id="availability-details"/);
+    assert.match(html, /Time slot details/);
   } finally {
     await server.close();
   }
 });
 
-test('participant details size to content and cap long lists', async () => {
+test('participant details summarize the share, list both groups and cap long lists', async () => {
   const server = await createTestServer();
   try {
     const { AvailabilityDetails } = await server.ssrLoadModule(
@@ -285,17 +290,44 @@ test('participant details size to content and cap long lists', async () => {
           startTime: '08:00',
           endTime: '08:15',
           availableNames: participants.slice(0, 20).map(({ username }) => username),
-          count: 20,
         },
         participants,
         highlighted: ['Participant 1'],
+        onClose: () => {},
       }),
     );
 
+    assert.match(html, />20<span[^>]*>\/40<\/span>/);
+    assert.match(html, /width:50%/);
     assert.match(html, /data-slot="scroll-area"/);
-    assert.match(html, /max-h-\[min\(24rem,55vh\)\]/);
-    assert.doesNotMatch(html, /(?:^|\s)h-72(?:\s|$)/);
+    assert.match(html, /max-h-\[min\(18rem,35vh\)\]/);
     assert.match(html, /Participant 40/);
+    assert.match(html, /aria-label="Close details"/);
+    assert.match(html, /aria-label="Must include"/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('participant details call out when everyone or nobody is free', async () => {
+  const server = await createTestServer();
+  try {
+    const { AvailabilityDetails } = await server.ssrLoadModule(
+      '/src/features/heatmap/components/AvailabilityDetails.tsx',
+    );
+    const participants = [{ username: 'An' }, { username: 'Binh' }];
+    const render = (availableNames) =>
+      renderToStaticMarkup(
+        createElement(AvailabilityDetails, {
+          details: { dayLabel: 'Monday', startTime: '08:00', endTime: '08:15', availableNames },
+          participants,
+          highlighted: [],
+        }),
+      );
+
+    assert.match(render(['An', 'Binh']), /Everyone is free/);
+    assert.match(render([]), /Nobody is free at this time/);
+    assert.doesNotMatch(render(['An']), /Everyone is free|Nobody is free/);
   } finally {
     await server.close();
   }

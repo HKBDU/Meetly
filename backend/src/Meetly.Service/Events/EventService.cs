@@ -112,7 +112,8 @@ public sealed class EventService(
                 await repository.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
-            await notifier.NotifyHeatmapUpdatedAsync(entity.ShortCode, entity.Revision, cancellationToken);
+            await notifier.NotifyAvailabilityChangedAsync(
+                entity.ShortCode, new AvailabilityChange(participant.Username, entity.Revision, [], entity.Granularity), cancellationToken);
         }
         else Verify(participant, password);
 

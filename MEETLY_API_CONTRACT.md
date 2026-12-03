@@ -477,7 +477,7 @@ Sau khi transaction thành công:
 
 ```text
 Revision++
-→ SignalR HeatmapUpdated
+→ SignalR AvailabilityChanged (theo giờ) hoặc HeatmapUpdated (theo ngày)
 ```
 
 ---
@@ -850,7 +850,7 @@ Không gửi lại email khi chỉ đổi link.
 
 FE connect bằng `accessToken`.
 
-## HeatmapUpdated
+## AvailabilityChanged và HeatmapUpdated
 
 ### Trigger
 
@@ -859,26 +859,37 @@ PUT /events/{shortCode}/participants/me/availability
 POST /events/{shortCode}/participants/access   (khi có participant mới)
 ```
 
-BE gộp các thay đổi của cùng event trong cửa sổ ~300ms rồi mới gửi một lần, với `revision` mới nhất trong DB. Vì vậy client có thể không nhận đủ mọi revision trung gian; chỉ cần áp payload có `revision` lớn hơn bản đang có.
+BE gộp các thay đổi của cùng event trong cửa sổ ~300ms.
 
-`HeatmapUpdated` và `EventUpdated` đều có `dayHeatmap`, cùng định dạng với GET event.
+### `AvailabilityChanged` cho sự kiện theo giờ
 
-### Payload
+Mỗi mục thay toàn bộ lịch của một người. Người mới tham gia có `timeSlots: []`. Áp từng mục theo `revision` của người đó hoặc revision của snapshot gần nhất. `revision` ngoài cùng là revision lớn nhất trong bản tin.
 
 ```json
 {
   "shortCode": "A1B2C3",
   "revision": 13,
-  "participants": [{ "username": "Huy" }, { "username": "Uyên" }, { "username": "Bảo" }],
-  "heatmapGrid": [
+  "changes": [
     {
-      "specificDate": "2026-09-10",
-      "dayOfWeek": null,
-      "startTime": "08:00",
-      "participants": ["Huy", "Uyên", "Bảo"],
-      "count": 3
+      "username": "Huy",
+      "revision": 13,
+      "timeSlots": [{ "specificDate": "2026-09-10", "dayOfWeek": null, "startTime": "08:00", "endTime": "09:00" }]
     }
   ]
+}
+```
+
+### `HeatmapUpdated` cho sự kiện theo ngày
+
+Áp toàn bộ heatmap nếu `revision` lớn hơn bản đang có. `HeatmapUpdated` và `EventUpdated` đều có `dayHeatmap`, cùng định dạng với GET event.
+
+```json
+{
+  "shortCode": "A1B2C3",
+  "revision": 13,
+  "participants": [{ "username": "Huy" }, { "username": "Uyên" }],
+  "heatmapGrid": [],
+  "dayHeatmap": [{ "date": "2026-09-10", "participants": ["Huy"], "count": 1 }]
 }
 ```
 
@@ -905,6 +916,7 @@ PUT /events/{shortCode}
   "dailyStartTime": "09:00",
   "dailyEndTime": "18:00",
   "heatmapGrid": [],
+  "dayHeatmap": [],
   "revision": 14
 }
 ```
@@ -1155,7 +1167,7 @@ PUT /participants/me/availability
        └── Commit
               │
               ▼
-       HeatmapUpdated
+       AvailabilityChanged / HeatmapUpdated
               │
         ┌─────┼─────┐
         ▼     ▼     ▼

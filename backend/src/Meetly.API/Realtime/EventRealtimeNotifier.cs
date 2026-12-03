@@ -11,10 +11,9 @@ public sealed class EventRealtimeNotifier(
     IEventRepository repository,
     HeatmapBroadcaster heatmapBroadcaster) : IEventRealtimeNotifier
 {
-    /// <summary>Gộp với các lần lưu khác trong cửa sổ ngắn; revision gửi đi là revision mới nhất trong DB.</summary>
-    public Task NotifyHeatmapUpdatedAsync(string shortCode, long revision, CancellationToken cancellationToken)
+    public Task NotifyAvailabilityChangedAsync(string shortCode, AvailabilityChange change, CancellationToken cancellationToken)
     {
-        heatmapBroadcaster.Schedule(shortCode);
+        heatmapBroadcaster.Schedule(shortCode, change);
         return Task.CompletedTask;
     }
 

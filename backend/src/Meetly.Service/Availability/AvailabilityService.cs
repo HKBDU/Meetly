@@ -4,6 +4,7 @@ using Meetly.Repository.Availability;
 using Meetly.Repository.Entity;
 using Meetly.Repository.Enum;
 using Meetly.Service.Common;
+using Meetly.Service.EventScheduling;
 using Meetly.Service.Realtime;
 
 namespace Meetly.Service.Availability;
@@ -80,7 +81,15 @@ public sealed class AvailabilityService : IAvailabilityService
         var revision = await _repository.ReplaceAsync(
                 eventEntity, participant, slots, availableDays?.Distinct().ToArray(), request.Email, cancellationToken)
             ?? throw new AvailabilityException(409, "Sự kiện đã thay đổi hoặc không còn mở để cập nhật lịch.");
-        await _notifier.NotifyHeatmapUpdatedAsync(shortCode, revision, cancellationToken);
+        var timeSlots = slots
+            .Select(x => new ParticipantTimeSlotResponse(
+                x.SpecificDate,
+                x.DayOfWeek is null ? null : (System.DayOfWeek)(int)x.DayOfWeek.Value,
+                x.StartTime.ToString("HH:mm"),
+                x.EndTime.ToString("HH:mm")))
+            .ToList();
+        await _notifier.NotifyAvailabilityChangedAsync(
+            shortCode, new AvailabilityChange(participant.Username, revision, timeSlots, eventEntity.Granularity), cancellationToken);
         return revision;
     }
 

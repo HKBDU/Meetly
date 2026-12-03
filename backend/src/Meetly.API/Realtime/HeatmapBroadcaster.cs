@@ -1,15 +1,17 @@
 using System.Collections.Concurrent;
 using Meetly.API.Hubs;
+using Meetly.Repository.Enum;
 using Meetly.Repository.EventScheduling;
 using Meetly.Service.EventScheduling;
+using Meetly.Service.Realtime;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Meetly.API.Realtime;
 
 /// <summary>
-/// Gộp các lần cập nhật heatmap của cùng event trong một cửa sổ ngắn thành 1 lần đọc DB +
-/// 1 lần broadcast. Khi N người cùng tô lịch, tải không còn là N lần (đọc cả event + gửi cả lưới
-/// cho N người) mà chỉ còn tối đa 1 lần mỗi cửa sổ.
+/// Gộp các lần lưu lịch rảnh của cùng event trong một cửa sổ ngắn.
+/// Event theo giờ gửi lịch mới của từng người qua `AvailabilityChanged`.
+/// Event theo ngày đọc lại dữ liệu đã lưu một lần để gửi `HeatmapUpdated`.
 /// </summary>
 public sealed class HeatmapBroadcaster(
     IServiceScopeFactory scopeFactory,
@@ -19,41 +21,80 @@ public sealed class HeatmapBroadcaster(
 {
     public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(300);
 
-    private readonly ConcurrentDictionary<string, byte> _scheduled = new(StringComparer.Ordinal);
-
-    /// <summary>Gọi sau khi đã commit thay đổi. Trả về ngay, broadcast chạy nền.</summary>
-    public void Schedule(string shortCode)
+    private sealed class Batch
     {
-        var code = shortCode.ToUpperInvariant();
-        // Đã có lượt gửi đang chờ: lượt đó đọc DB sau khi hết cửa sổ nên sẽ thấy thay đổi này
-        if (!_scheduled.TryAdd(code, 0)) return;
-        _ = FlushLaterAsync(code);
+        public readonly Dictionary<string, AvailabilityChange> Changes = new(StringComparer.Ordinal);
+        public bool Scheduled;
+        public bool Closed;
     }
 
-    private async Task FlushLaterAsync(string shortCode)
+    private readonly ConcurrentDictionary<string, Batch> _pending = new(StringComparer.Ordinal);
+
+    /// <summary>Gọi sau khi đã commit thay đổi. Trả về ngay, broadcast chạy nền.</summary>
+    public void Schedule(string shortCode, AvailabilityChange change)
+    {
+        var code = shortCode.ToUpperInvariant();
+        while (true)
+        {
+            var batch = _pending.GetOrAdd(code, _ => new Batch());
+            lock (batch)
+            {
+                // Lượt này vừa gửi xong: thử lại để vào lượt mới
+                if (batch.Closed) continue;
+                if (!batch.Changes.TryGetValue(change.Username, out var existing) || existing.Revision < change.Revision)
+                    batch.Changes[change.Username] = change;
+                if (batch.Scheduled) return;
+                batch.Scheduled = true;
+            }
+            _ = FlushLaterAsync(code, batch);
+            return;
+        }
+    }
+
+    private async Task FlushLaterAsync(string shortCode, Batch batch)
     {
         var stopping = lifetime.ApplicationStopping;
         try
         {
             await Task.Delay(Window, stopping);
-            // Bỏ cờ TRƯỚC khi đọc DB: thay đổi commit sau thời điểm này sẽ tự lên lịch lượt mới,
-            // thay đổi commit trước đó chắc chắn có trong lần đọc dưới đây
-            _scheduled.TryRemove(shortCode, out _);
+            // Gỡ khỏi danh sách TRƯỚC khi đóng: lần lưu đến sau sẽ mở lượt mới, lần lưu đã cầm batch này
+            // mà vào lock trước khi đóng thì vẫn nằm trong bản tin dưới đây
+            _pending.TryRemove(new KeyValuePair<string, Batch>(shortCode, batch));
+            AvailabilityChange[] changes;
+            lock (batch)
+            {
+                batch.Closed = true;
+                changes = batch.Changes.Values.OrderBy(x => x.Revision).ToArray();
+            }
 
-            using var scope = scopeFactory.CreateScope();
-            var entity = await scope.ServiceProvider.GetRequiredService<IEventRepository>()
-                .GetReadOnlyAsync(shortCode, stopping);
-            if (entity is null) return;
+            if (changes[0].Granularity == EventGranularity.Days)
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var entity = await scope.ServiceProvider.GetRequiredService<IEventRepository>()
+                    .GetReadOnlyAsync(shortCode, stopping);
+                if (entity is null) return;
+
+                await hub.Clients.Group(EventHub.GroupName(shortCode)).SendAsync(
+                    "HeatmapUpdated",
+                    new
+                    {
+                        shortCode = entity.ShortCode,
+                        revision = entity.Revision,
+                        participants = entity.Participants.Select(x => new EventParticipantResponse(x.Username)).ToList(),
+                        heatmapGrid = HeatmapBuilder.Build(entity),
+                        dayHeatmap = HeatmapBuilder.BuildDays(entity)
+                    },
+                    stopping);
+                return;
+            }
 
             await hub.Clients.Group(EventHub.GroupName(shortCode)).SendAsync(
-                "HeatmapUpdated",
+                "AvailabilityChanged",
                 new
                 {
-                    shortCode = entity.ShortCode,
-                    revision = entity.Revision,
-                    participants = entity.Participants.Select(x => new EventParticipantResponse(x.Username)).ToList(),
-                    heatmapGrid = HeatmapBuilder.Build(entity),
-                    dayHeatmap = HeatmapBuilder.BuildDays(entity)
+                    shortCode,
+                    revision = changes.Max(x => x.Revision),
+                    changes = changes.Select(x => new { username = x.Username, revision = x.Revision, timeSlots = x.TimeSlots })
                 },
                 stopping);
         }
@@ -62,8 +103,8 @@ public sealed class HeatmapBroadcaster(
         }
         catch (Exception exception)
         {
-            _scheduled.TryRemove(shortCode, out _);
-            logger.LogError(exception, "Broadcasting heatmap for {ShortCode} failed", shortCode);
+            _pending.TryRemove(new KeyValuePair<string, Batch>(shortCode, batch));
+            logger.LogError(exception, "Broadcasting availability for {ShortCode} failed", shortCode);
         }
     }
 }

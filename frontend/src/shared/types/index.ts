@@ -28,6 +28,17 @@ export interface FinalSchedule {
   endTime: string
 }
 
+export interface FinalSlot {
+  id: string
+  order: number
+  role: 'main' | 'backup'
+  startDate: string | null
+  endDate: string | null
+  dayOfWeek: DayOfWeek | null
+  startTime: string | null
+  endTime: string | null
+}
+
 export interface EventDetail {
   title: string
   shortCode: string
@@ -43,8 +54,15 @@ export interface EventDetail {
   revision: number
   participants: Participant[]
   heatmapGrid: HeatmapCellData[]
-  finalSchedule: FinalSchedule | null
+  finalSlots?: FinalSlot[]
+  finalSchedule?: FinalSchedule | null
   meetingUrl: string | null
+  /**
+   * Chỉ có ở client, do realtime ghi (`AvailabilityChanged`): revision của lần tải event mà lưới đang dựa vào,
+   * và revision lần cuối áp lịch của từng người. Tải lại event thì mất, nghĩa là lưới lại khớp hẳn với server.
+   */
+  snapshotRevision?: number
+  liveRevisions?: Record<string, number>
 }
 
 /** Phần event mà admin sửa được qua `PUT /events/{shortCode}` */

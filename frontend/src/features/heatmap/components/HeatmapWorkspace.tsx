@@ -5,9 +5,12 @@ import { formatDate } from '@/lib/date-time'
 import { columnKey, formatDay } from '@/shared/grid/model'
 import { useTimeView } from '@/shared/grid/time-view'
 import { formatUtcOffset } from '@/shared/grid/viewer-grid'
+import { celebrateWithSnow } from '@/shared/lib/celebrate'
 import { t } from '@/shared/i18n'
+import { useChristmas } from '@/shared/lib/season'
 import type { FinalSchedule } from '@/shared/types'
 import { isValidSchedule, normalizeSelection } from '../selection'
+import { getFinalSlots, toTimedSchedule } from '../finalSlots'
 import {
   HeatmapPendingAction,
   HeatmapSelectionMode,
@@ -18,6 +21,7 @@ import { rankedKey, type RankedTime } from '../suggestions'
 import { AvailabilityDetails } from './AvailabilityDetails'
 import { BestTimesPanel } from './BestTimesPanel'
 import { FinalizeDialog } from './FinalizeDialog'
+import { FinalizedScheduleSummary } from './FinalizedScheduleSummary'
 import { Heatmap } from './Heatmap'
 import type { HeatmapCellHandlers } from './HeatmapCell'
 import { ScheduleControls } from './ScheduleControls'
@@ -38,8 +42,10 @@ export function HeatmapWorkspace({
 }: HeatmapWorkspaceProps) {
   const [highlighted, setHighlighted] = useState<RankedTime | null>(null)
   const [reveal, setReveal] = useState<{ key: string; requestId: number; startTime: string } | null>(null)
-  const [inspected, setInspected] = useState<{ point: SelectedCell; availableNames: string[]; count: number } | null>(null)
+  // Chỉ nhớ ô đang xem; ai rảnh ở ô đó thì tra từ lưới hiện tại lúc render (tránh giữ danh sách cũ khi realtime đổi)
+  const [inspected, setInspected] = useState<{ point: SelectedCell } | null>(null)
   const view = useTimeView()
+  const christmas = useChristmas().active
   const pinned = useRef(false)
   const [mode, setMode] = useState<HeatmapSelectionMode>(HeatmapSelectionMode.View)
   const [selected, setSelected] = useState<FinalSchedule | null>(null)
@@ -76,37 +82,27 @@ export function HeatmapWorkspace({
     const stopDragging = () => {
       anchor.current = null
     }
-    const hideNow = () => {
-      if (pinned.current) return
-      if (hideTimer.current) clearTimeout(hideTimer.current)
-      hideTimer.current = null
-      setInspected(null)
-    }
     window.addEventListener('pointerup', stopDragging)
     window.addEventListener('pointercancel', stopDragging)
     window.addEventListener('blur', stopDragging)
-    window.addEventListener('scroll', hideNow, true)
     return () => {
       active.current = false
       if (hideTimer.current) clearTimeout(hideTimer.current)
       window.removeEventListener('pointerup', stopDragging)
       window.removeEventListener('pointercancel', stopDragging)
       window.removeEventListener('blur', stopDragging)
-      window.removeEventListener('scroll', hideNow, true)
     }
   }, [])
 
   const handlers = useMemo<HeatmapCellHandlers>(
     () => ({
-      inspect: (point, names, count, pin = false) => {
+      inspect: (point, _names, _count, mode = 'hover') => {
+        // Đã bấm ghim một ô thì rê chuột qua ô khác (VD trên đường tới thanh cuộn) không được thay mất ô đó
+        if (mode === 'hover' && pinned.current) return
         if (hideTimer.current) clearTimeout(hideTimer.current)
         hideTimer.current = null
-        pinned.current = pin
-        setInspected((current) =>
-          current && current.point === point && current.availableNames === names
-            ? current
-            : { point, availableNames: names, count },
-        )
+        pinned.current = mode === 'pin'
+        setInspected((current) => (current?.point === point ? current : { point }))
       },
       inspectEnd: () => {
         if (pinned.current) return
@@ -142,17 +138,30 @@ export function HeatmapWorkspace({
     if (slot) setReveal((current) => ({ key: columnKey(slot), startTime: slot.startTime, requestId: (current?.requestId ?? 0) + 1 }))
   }
 
+  // Tra tên người rảnh theo ô, cùng khoá với `Heatmap`
+  const namesByCell = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const cell of event.heatmapGrid) map.set(`${columnKey(cell)}|${cell.startTime.slice(0, 5)}`, cell.participants)
+    return map
+  }, [event.heatmapGrid])
+
+  function closeDetails() {
+    pinned.current = false
+    cancelHide()
+    setInspected(null)
+  }
+
   const point = inspected?.point
   const local = point && view?.projected?.firstBySource.get(`${point.column.key}|${point.row.startTime}`)
-  const details = inspected && {
-    ...inspected,
-    dayLabel: local ? formatDate(local.date) : formatDay(inspected.point.column),
+  const details = point && {
+    availableNames: namesByCell.get(`${point.column.key}|${point.row.startTime}`) ?? [],
+    dayLabel: local ? formatDate(local.date) : formatDay(point.column),
     startTime: local
       ? `${local.startTime}${local.repeated ? ` ${formatUtcOffset(local.offsetMinutes)}` : ''}`
-      : inspected.point.row.startTime,
+      : point.row.startTime,
     endTime: local
       ? `${local.date === local.endDate ? '' : `${formatDate(local.endDate)} · `}${local.endTime}${local.offsetMinutes === local.endOffsetMinutes ? '' : ` ${formatUtcOffset(local.endOffsetMinutes)}`}`
-      : inspected.point.row.endTime,
+      : point.row.endTime,
   }
 
   /** Chốt nhanh từ Best times: đặt sẵn khung rồi mở hộp xác nhận */
@@ -180,12 +189,18 @@ export function HeatmapWorkspace({
       // Link cuộc họp gắn riêng qua nút Thêm/Sửa link (PUT /meeting-url), backend giữ nguyên khi chốt
       const result = await onFinalize(selected)
       if (!active.current) return
-      if (result.status !== 2 || !isValidSchedule(event, result.finalSchedule)) {
+      const slots = getFinalSlots(result)
+      const valid = slots.length > 0 && slots.every((slot) => {
+        const schedule = toTimedSchedule(slot)
+        return schedule !== null && isValidSchedule(event, schedule)
+      })
+      if (result.status !== 2 || !valid) {
         throw new Error(t('finalize.badResponse'))
       }
       setDialogOpen(false)
       cancelSelection()
-      toast.success(t('finalize.success'))
+      toast.success(t(christmas ? 'finalize.successXmas' : 'finalize.success'))
+      celebrateWithSnow()
     } catch (failure) {
       if (active.current) {
         toast.error(failure instanceof Error ? failure.message : t('api.finalize'))
@@ -200,24 +215,8 @@ export function HeatmapWorkspace({
     <>
       {/* Mobile: Best times → heatmap → chi tiết; desktop: heatmap bên trái, cột phải là Best times + chi tiết */}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        {canEdit && (
-          <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-            <BestTimesPanel
-              times={bestTimes}
-              participants={event.participants}
-              duration={duration}
-              mustInclude={mustInclude}
-              highlightedKey={highlighted ? rankedKey(highlighted) : null}
-              disabled={pending !== null || !onFinalize}
-              onDurationChange={onDurationChange}
-              onMustIncludeChange={onMustIncludeChange}
-              onHighlight={highlight}
-              onPick={pickBestTime}
-              onChooseManually={() => setMode(HeatmapSelectionMode.SelectFinal)}
-            />
-          </div>
-        )}
-        <div className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-1">
+          <FinalizedScheduleSummary event={event} />
           <Heatmap
             event={event}
             bestTimes={bestTimes}
@@ -229,24 +228,56 @@ export function HeatmapWorkspace({
             handlers={handlers}
           />
         </div>
-        <div className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-2">
-          {canEdit && selectingFinal && (
-            <ScheduleControls
-              selected={selected}
-              selecting
-              disabled={pending !== null || !onFinalize}
-              onBegin={() => setMode(HeatmapSelectionMode.SelectFinal)}
-              onCancel={cancelSelection}
-              onConfirm={() => setDialogOpen(true)}
-            />
+        {/*
+          Cột phải dính theo khi cuộn và không cao quá màn hình: danh sách Best times dài thì tự cuộn bên trong,
+          nên khung chi tiết luôn nằm trong tầm nhìn khi rê chuột trên lưới. Trên mobile `contents`
+          trả hai khối về lưới ngoài để xếp Best times → heatmap → chi tiết.
+        */}
+        {/* Có Best times thì cột cao cố định bằng màn hình để hai khung chia chỗ và tự cuộn bên trong; chỉ có khung chi tiết thì cao theo nội dung */}
+        <div
+          className={`max-lg:contents lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5 ${
+            canEdit ? 'lg:h-[calc(100dvh-7rem)]' : 'lg:max-h-[calc(100dvh-7rem)]'
+          }`}
+        >
+          {/* Best times chừa khoảng 16rem cuối cột cho khung chi tiết (giờ, số người rảnh và vài tên) */}
+          {canEdit && (
+            <div className="order-1 min-w-0 lg:flex lg:max-h-[calc(100dvh-23rem)] lg:min-h-0 lg:shrink-0 lg:flex-col">
+              <BestTimesPanel
+                times={bestTimes}
+                participants={event.participants}
+                duration={duration}
+                mustInclude={mustInclude}
+                highlightedKey={highlighted ? rankedKey(highlighted) : null}
+                disabled={pending !== null || !onFinalize}
+                onDurationChange={onDurationChange}
+                onMustIncludeChange={onMustIncludeChange}
+                onHighlight={highlight}
+                onPick={pickBestTime}
+                onChooseManually={() => setMode(HeatmapSelectionMode.SelectFinal)}
+              />
+            </div>
           )}
-          <AvailabilityDetails
-            details={details}
-            participants={event.participants}
-            highlighted={mustInclude}
-            onMouseEnter={cancelHide}
-            onMouseLeave={scheduleHide}
-          />
+          {/* Thiếu chỗ thì khung chi tiết co lại (danh sách tên cuộn bên trong), không ép Best times */}
+          <div className="order-3 min-w-0 space-y-5 lg:flex lg:min-h-0 lg:shrink lg:flex-col lg:gap-5 lg:space-y-0">
+            {canEdit && selectingFinal && (
+              <ScheduleControls
+                selected={selected}
+                selecting
+                disabled={pending !== null || !onFinalize}
+                onBegin={() => setMode(HeatmapSelectionMode.SelectFinal)}
+                onCancel={cancelSelection}
+                onConfirm={() => setDialogOpen(true)}
+              />
+            )}
+            <AvailabilityDetails
+              details={details ?? null}
+              participants={event.participants}
+              highlighted={mustInclude}
+              onMouseEnter={cancelHide}
+              onMouseLeave={scheduleHide}
+              onClose={closeDetails}
+            />
+          </div>
         </div>
       </div>
       <FinalizeDialog

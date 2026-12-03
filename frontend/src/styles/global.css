@@ -556,7 +556,20 @@
   .snow-dot-wrap:nth-of-type(n + 22), .snow-crystal-wrap:nth-of-type(n + 5) { display: none; }
 }
 
+/* Một đợt tuyết khi chốt lịch: rơi một lần từ trên xuống rồi mờ dần */
+@keyframes snow-burst-fall {
+  from { transform: translate3d(0, -8vh, 0); opacity: 1; }
+  80% { opacity: 1; }
+  to { transform: translate3d(0, 104vh, 0); opacity: 0; }
+}
+.snow-burst-fall {
+  position: absolute;
+  top: 0;
+  animation: snow-burst-fall cubic-bezier(0.3, 0.5, 0.6, 1) both;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .snowfall { display: none; }
+  .snowfall, .snow-burst { display: none; }
   .xmas-bulb, .xmas-halo, .xmas-star, .xmas-sway { animation: none !important; }
 }

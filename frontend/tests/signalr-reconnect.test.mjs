@@ -38,6 +38,10 @@ function fakeConnection(failStarts = 0) {
     async invoke(method, ...args) {
       fake.invoked.push([method, ...args]);
     },
+    reconnecting: [],
+    onreconnecting(callback) {
+      fake.reconnecting.push(callback);
+    },
     onreconnected(callback) {
       fake.reconnected.push(callback);
     },
@@ -158,5 +162,42 @@ test('wake skips the remaining wait and connects at once', async () => {
     assert.equal(timers.count, 0);
     assert.equal(connection.starts, 2);
     assert.equal(connection.state, 'Connected');
+  });
+});
+
+test('token expiry is read from the JWT exp claim', async () => {
+  await withServer(async (load) => {
+    const { tokenExpiresAtMs, isTokenExpired } = await load('/src/lib/signalr.ts');
+    const jwt = (claims) => `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+    const exp = 1_800_000_000;
+
+    assert.equal(tokenExpiresAtMs(jwt({ exp })), exp * 1000);
+    assert.equal(isTokenExpired(jwt({ exp }), exp * 1000 - 1), false);
+    assert.equal(isTokenExpired(jwt({ exp }), exp * 1000), true);
+    // Không đọc được hạn thì để server quyết định, không tự đá phiên
+    assert.equal(tokenExpiresAtMs('not-a-jwt'), null);
+    assert.equal(isTokenExpired('not-a-jwt'), false);
+    assert.equal(isTokenExpired(jwt({ sub: 'x' })), false);
+  });
+});
+
+test('live status follows connect, drop and reconnect', async () => {
+  await withServer(async (load) => {
+    const { keepConnected } = await load('/src/lib/signalr.ts');
+    const connection = fakeConnection(1);
+    const timers = fakeTimers();
+    const statuses = [];
+    keepConnected(connection, 'ABC123', () => {}, timers, (live) => statuses.push(live));
+    await flush();
+    assert.deepEqual(statuses, [], 'a failed first start reports nothing new: the page starts as not live');
+
+    timers.runNext();
+    await flush();
+    connection.reconnecting[0]();
+    await connection.reconnected[0]();
+    connection.state = 'Disconnected';
+    connection.closed[0]();
+
+    assert.deepEqual(statuses, [true, false, true, false]);
   });
 });
