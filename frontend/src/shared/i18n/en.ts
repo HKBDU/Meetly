@@ -59,6 +59,12 @@ export const en = {
   'season.turnOff': 'Turn off Christmas effects',
   'season.turnOn': 'Turn on Christmas effects',
   'season.greeting': 'Merry Christmas from Meetly',
+  'maintenance.label': 'Maintenance',
+  'maintenance.upcoming':
+    'Scheduled maintenance: Meetly will be unavailable from {start} to {end} on {date}. Your events and availability are kept safe. Thanks for your patience!',
+  'maintenance.ongoing':
+    'Meetly is under maintenance and should be back by {end} on {date}. Your events and availability are kept safe. Thanks for your patience!',
+  'maintenance.dismiss': 'Hide maintenance notice',
   'footer.tagline': 'Find a time that works for everyone, with a single link.',
   'footer.product': 'Product',
   'footer.legal': 'Legal',
