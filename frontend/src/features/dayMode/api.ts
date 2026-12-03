@@ -1,28 +1,17 @@
 import { api, getApiErrorMessage } from '@/lib/axios'
 import { t } from '@/shared/i18n'
-import type { EventDetail } from '@/shared/types'
+import type { EventDetail, FinalSlot } from '@/shared/types'
+import { getFinalSlots } from '@/features/heatmap/finalSlots'
 import type { DayRange } from './dates'
 
 /**
  * TẠM THỜI cho event theo ngày, tới khi `finalizeEvent()` dạng mới `{ mode, slots }` trong `shared/api/events.ts`
- * và type `FinalSlot` trong `shared/types` có trên nhánh chính. Lúc đó đổi sang dùng hàm và type chung rồi xoá file này.
+ * có trên nhánh chính. Lúc đó đổi sang dùng hàm chung rồi xoá phần gọi API ở file này.
  */
-
-/** Một khung đã chốt như BE trả (`finalSlots[i]`); event theo ngày không có giờ */
-export interface DayFinalSlot {
-  id: string
-  order: number
-  role: 'main' | 'backup'
-  startDate: string | null
-  endDate: string | null
-  dayOfWeek: number | null
-  startTime: string | null
-  endTime: string | null
-}
 
 export interface FinalizeDaysResult {
   status: 2
-  finalSlots: DayFinalSlot[]
+  finalSlots: FinalSlot[]
   /** BE trả `null` khi chốt cả ngày */
   finalSchedule: null
   meetingUrl: string | null
@@ -55,10 +44,9 @@ export async function finalizeDays(shortCode: string, ranges: readonly DayRange[
   }
 }
 
-/** Các dải ngày đã chốt của event; đọc `finalSlots` mà type chung chưa có */
+/** Các dải ngày đã chốt của event (khung cả ngày, theo thứ tự) */
 export function finalDayRanges(event: EventDetail): DayRange[] {
-  const slots = (event as EventDetail & { finalSlots?: DayFinalSlot[] }).finalSlots ?? []
-  return slots
-    .filter((slot) => slot.role === 'main' && slot.startDate && slot.endDate)
+  return getFinalSlots(event)
+    .filter((slot) => slot.role === 'main' && slot.startTime === null && slot.startDate && slot.endDate)
     .map((slot) => ({ startDate: slot.startDate!, endDate: slot.endDate! }))
 }

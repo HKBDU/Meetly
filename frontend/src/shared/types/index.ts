@@ -39,6 +39,17 @@ export interface FinalSchedule {
   endTime: string
 }
 
+export interface FinalSlot {
+  id: string
+  order: number
+  role: 'main' | 'backup'
+  startDate: string | null
+  endDate: string | null
+  dayOfWeek: DayOfWeek | null
+  startTime: string | null
+  endTime: string | null
+}
+
 export interface EventDetail {
   title: string
   shortCode: string
@@ -58,7 +69,8 @@ export interface EventDetail {
   granularity?: EventGranularity
   /** Mỗi ngày của event một ô; mảng rỗng với event theo giờ */
   dayHeatmap?: DayHeatmapCell[]
-  finalSchedule: FinalSchedule | null
+  finalSlots?: FinalSlot[]
+  finalSchedule?: FinalSchedule | null
   meetingUrl: string | null
   /**
    * Chỉ có ở client, do realtime ghi (`AvailabilityChanged`): revision của lần tải event mà lưới đang dựa vào,

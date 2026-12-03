@@ -12,6 +12,7 @@ import { celebrateWithSnow } from '@/shared/lib/celebrate'
 import { useChristmas } from '@/shared/lib/season'
 import type { DayHeatmapCell, EventDetail } from '@/shared/types'
 import { AvailabilityDetails } from '@/features/heatmap/components/AvailabilityDetails'
+import { FinalizedScheduleSummary } from '@/features/heatmap/components/FinalizedScheduleSummary'
 import { finalDayRanges, finalizeDays, MAX_FINAL_SLOTS } from '../api'
 import { daysInRange, describeDayRange, groupConsecutiveDays, monthOf, type DayRange } from '../dates'
 import { dayRangeKey, longestRun, rankDayRanges, type RankedDayRange } from '../daySuggestions'
@@ -167,6 +168,8 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
       {/* Mobile: gợi ý → heatmap → chi tiết; desktop: heatmap bên trái, cột phải là gợi ý + chi tiết */}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-1">
+          {/* Đã chốt: các dải ngày + "Thêm vào Google Calendar" / "Tải .ics", giống lưới giờ */}
+          <FinalizedScheduleSummary event={event} />
           <DayHeatmap
             event={event}
             cells={cells}
