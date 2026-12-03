@@ -1,17 +1,20 @@
 using System.Collections.Concurrent;
 using Meetly.API.Hubs;
+using Meetly.Repository.Enum;
+using Meetly.Repository.EventScheduling;
+using Meetly.Service.EventScheduling;
 using Meetly.Service.Realtime;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Meetly.API.Realtime;
 
 /// <summary>
-/// Gộp các lần lưu lịch rảnh của cùng event trong một cửa sổ ngắn thành 1 bản tin `AvailabilityChanged`.
-/// Bản tin chỉ chứa lịch mới của những người vừa lưu (mỗi người giữ bản mới nhất), không phải cả lưới
-/// heatmap, nên không phải đọc lại event từ DB và kích thước không tăng theo số người trong event:
-/// client tự thay lịch của từng người trên lưới đang có.
+/// Gộp các lần lưu lịch rảnh của cùng event trong một cửa sổ ngắn.
+/// Event theo giờ gửi lịch mới của từng người qua `AvailabilityChanged`.
+/// Event theo ngày đọc lại dữ liệu đã lưu một lần để gửi `HeatmapUpdated`.
 /// </summary>
 public sealed class HeatmapBroadcaster(
+    IServiceScopeFactory scopeFactory,
     IHubContext<EventHub> hub,
     IHostApplicationLifetime lifetime,
     ILogger<HeatmapBroadcaster> logger)
@@ -62,6 +65,27 @@ public sealed class HeatmapBroadcaster(
             {
                 batch.Closed = true;
                 changes = batch.Changes.Values.OrderBy(x => x.Revision).ToArray();
+            }
+
+            if (changes[0].Granularity == EventGranularity.Days)
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var entity = await scope.ServiceProvider.GetRequiredService<IEventRepository>()
+                    .GetReadOnlyAsync(shortCode, stopping);
+                if (entity is null) return;
+
+                await hub.Clients.Group(EventHub.GroupName(shortCode)).SendAsync(
+                    "HeatmapUpdated",
+                    new
+                    {
+                        shortCode = entity.ShortCode,
+                        revision = entity.Revision,
+                        participants = entity.Participants.Select(x => new EventParticipantResponse(x.Username)).ToList(),
+                        heatmapGrid = HeatmapBuilder.Build(entity),
+                        dayHeatmap = HeatmapBuilder.BuildDays(entity)
+                    },
+                    stopping);
+                return;
             }
 
             await hub.Clients.Group(EventHub.GroupName(shortCode)).SendAsync(

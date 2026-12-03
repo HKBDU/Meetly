@@ -43,8 +43,13 @@ internal sealed class FakeEventRepository : IEventRepository
         Events.SingleOrDefault(x => x.Id == participant.EventId)?.Participants.Add(participant);
     }
 
-    public void ReplaceAvailableDates(Events eventEntity, ICollection<EventAvailableDates> dates) =>
+    public void AddFinalSlots(Events eventEntity, List<FinalSlots> slots) => eventEntity.FinalSlots = slots;
+
+    public Task ReplaceAvailableDatesAsync(Events eventEntity, ICollection<EventAvailableDates> dates, CancellationToken cancellationToken)
+    {
         eventEntity.AvailableDates = dates;
+        return Task.CompletedTask;
+    }
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IDbContextTransaction>(new FakeTransaction());

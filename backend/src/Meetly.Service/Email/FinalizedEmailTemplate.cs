@@ -1,20 +1,18 @@
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
+using Meetly.Service.EventScheduling;
 
 namespace Meetly.Service.Email;
 
 /// <summary>Nội dung email báo lịch họp đã chốt.</summary>
 public sealed record FinalizedEmailModel(
     string EventTitle,
-    string? SpecificDate,
-    int? DayOfWeek,
-    string StartTime,
-    string EndTime,
+    IReadOnlyList<FinalSlotResponse> Slots,
     int ParticipantCount,
     string EventUrl,
     string FrontendBaseUrl,
-    string? GoogleCalendarUrl = null,
+    IReadOnlyList<string>? GoogleCalendarUrls = null,
     bool HasCalendarAttachment = false,
     string? MeetingUrl = null);
 
@@ -45,10 +43,13 @@ public static class FinalizedEmailTemplate
         var title = encode.Encode(model.EventTitle);
         var url = encode.Encode(model.EventUrl);
         var logo = encode.Encode($"{model.FrontendBaseUrl.TrimEnd('/')}/meetly-logo.png");
-        var (day, dayNote) = DescribeDay(model.SpecificDate, model.DayOfWeek);
-        var time = $"{model.StartTime} – {model.EndTime}";
-        var duration = DescribeDuration(model.StartTime, model.EndTime);
-        var preheader = encode.Encode($"{day}, {time} · {model.EventTitle}");
+        var first = model.Slots[0];
+        var preheader = encode.Encode($"{DescribeDay(first).Day} · {model.EventTitle}");
+        var backup = model.Slots.Any(slot => slot.Role == "backup");
+        var schedules = string.Join(Environment.NewLine, model.Slots.Select(slot => ScheduleRow(slot, model.Slots.Count, backup)));
+        var duration = model.Slots.Count == 1 && first is { StartTime: { } start, EndTime: { } end }
+            ? DetailRow("Thời lượng", DescribeDuration(start, end))
+            : "";
 
         return $"""
 <!DOCTYPE html>
@@ -80,19 +81,11 @@ public static class FinalizedEmailTemplate
           <p style="margin:0;font-size:15px;line-height:1.6;color:{Muted};">Người tổ chức đã chọn được thời gian phù hợp nhất. Hẹn gặp bạn nhé!</p>
         </td></tr>
 
-        <tr><td style="padding:24px 32px 8px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{BrandSoft};border-radius:16px;">
-            <tr><td style="padding:22px 24px;font-family:{Font};">
-              <p style="margin:0;font-size:12px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:{Brand};">{encode.Encode(dayNote)}</p>
-              <p style="margin:6px 0 0;font-size:20px;font-weight:700;color:{Ink};">{encode.Encode(day)}</p>
-              <p style="margin:4px 0 0;font-size:30px;font-weight:700;color:{Ink};letter-spacing:-0.5px;">{time}</p>
-            </td></tr>
-          </table>
-        </td></tr>
+{schedules}
 
         <tr><td style="padding:12px 32px 0;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:{Font};font-size:14px;">
-            {DetailRow("Thời lượng", duration)}
+            {duration}
             {DetailRow("Người tham gia", $"{model.ParticipantCount} người")}
           </table>
         </td></tr>
@@ -126,7 +119,33 @@ public static class FinalizedEmailTemplate
         var note = model.HasCalendarAttachment
             ? $"""<p style="margin:10px 0 0;font-family:{Font};font-size:12px;line-height:1.6;color:{Muted};">Dùng Apple Calendar hay Outlook? Mở file <strong>invite.ics</strong> đính kèm.</p>"""
             : "";
-        return LinkRow(model.GoogleCalendarUrl, "&#128197;&nbsp; Thêm vào Google Calendar", note);
+        var links = model.GoogleCalendarUrls ?? [];
+        return string.Join(Environment.NewLine, links.Select((url, index) => LinkRow(
+            url,
+            links.Count == 1 ? "&#128197;&nbsp; Thêm vào Google Calendar" : $"&#128197;&nbsp; Google Calendar · Buổi {index + 1}",
+            index == links.Count - 1 ? note : "")));
+    }
+
+    private static string ScheduleRow(FinalSlotResponse slot, int count, bool backup)
+    {
+        var (day, note) = DescribeDay(slot);
+        var label = count == 1 ? note : backup
+            ? slot.Role == "backup" ? "Giờ dự phòng" : "Giờ chính"
+            : $"Buổi {slot.Order}";
+        var time = slot is { StartTime: { } start, EndTime: { } end }
+            ? $"""<p style="margin:4px 0 0;font-size:26px;font-weight:700;color:{Ink};">{Encoder.Encode($"{start} – {end}")}</p>"""
+            : "";
+        return $"""
+        <tr><td style="padding:12px 32px 8px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{BrandSoft};border-radius:16px;">
+            <tr><td style="padding:18px 24px;font-family:{Font};">
+              <p style="margin:0;font-size:12px;font-weight:600;color:{Brand};text-transform:uppercase;">{Encoder.Encode(label)}</p>
+              <p style="margin:6px 0 0;font-size:20px;font-weight:700;color:{Ink};">{Encoder.Encode(day)}</p>
+              {time}
+            </td></tr>
+          </table>
+        </td></tr>
+""";
     }
 
     private static string LinkRow(string? url, string label, string note = "") =>
@@ -141,14 +160,13 @@ public static class FinalizedEmailTemplate
         $"""<tr><td style="padding:12px 0;border-top:1px solid {Line};color:{Muted};">{label}</td><td align="right" style="padding:12px 0;border-top:1px solid {Line};color:{Ink};font-weight:600;">{Encoder.Encode(value)}</td></tr>""";
 
     /// <summary>("Thứ Tư, 25/11/2026", "Ngày họp") hoặc ("Thứ Hai", "Hằng tuần")</summary>
-    private static (string Day, string Note) DescribeDay(string? specificDate, int? dayOfWeek)
+    private static (string Day, string Note) DescribeDay(FinalSlotResponse slot)
     {
-        if (specificDate is not null &&
-            DateOnly.TryParseExact(specificDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-            return ($"{Weekdays[(int)date.DayOfWeek]}, {date:dd/MM/yyyy}", "Ngày họp");
-        if (specificDate is not null)
-            return (specificDate, "Ngày họp");
-        return (Weekdays[Math.Clamp(dayOfWeek ?? 0, 0, 6)], "Hằng tuần");
+        if (slot.StartDate is not { } date)
+            return (Weekdays[Math.Clamp(slot.DayOfWeek ?? 0, 0, 6)], "Hằng tuần");
+        if (slot.EndDate is { } end && end != date)
+            return ($"{date:dd/MM/yyyy} – {end:dd/MM/yyyy}", "Cả ngày");
+        return ($"{Weekdays[(int)date.DayOfWeek]}, {date:dd/MM/yyyy}", slot.StartTime is null ? "Cả ngày" : "Ngày họp");
     }
 
     private static string DescribeDuration(string start, string end)

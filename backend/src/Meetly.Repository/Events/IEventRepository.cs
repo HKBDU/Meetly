@@ -15,7 +15,8 @@ public interface IEventRepository
     Task<bool> ShortCodeExistsAsync(string shortCode, CancellationToken cancellationToken);
     void Add(Events eventEntity);
     void Add(EventParticipants participant);
-    void ReplaceAvailableDates(Events eventEntity, ICollection<EventAvailableDates> dates);
+    void AddFinalSlots(Events eventEntity, List<FinalSlots> slots);
+    Task ReplaceAvailableDatesAsync(Events eventEntity, ICollection<EventAvailableDates> dates, CancellationToken cancellationToken);
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
 
     /// <summary>

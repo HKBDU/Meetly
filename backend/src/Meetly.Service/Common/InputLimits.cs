@@ -19,11 +19,12 @@ public static class InputLimits
     public const int MaxRangesPerDay = 48;
 
     public const int SlotMinutes = 15;
+    public const int MaxFinalSlots = 10;
     public const int MaxDurationMinutes = 24 * 60;
 
     /// <summary>Request body tối đa cho mọi endpoint (byte).</summary>
     public const long MaxRequestBodyBytes = 256 * 1024;
 
     public static bool IsOnSlotBoundary(TimeOnly time) =>
-        time.Second == 0 && time.Millisecond == 0 && time.Minute % SlotMinutes == 0;
+        time.Ticks % (TimeSpan.TicksPerMinute * SlotMinutes) == 0;
 }
