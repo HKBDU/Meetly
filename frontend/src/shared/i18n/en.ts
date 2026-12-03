@@ -497,6 +497,17 @@ export const en = {
   'dayMode.closest': 'No days work for everyone, so these are the closest.',
   'dayMode.detailsTitle': 'Day details',
   'dayMode.detailsHint': 'Hover over or tap a day on the calendar to see who is free.',
+  'dayMode.finalized': 'Final',
+  'dayMode.finalizeTitle': 'Finalize these days?',
+  'dayMode.finalizeConfirm': 'Confirm Final Days',
+  'dayMode.session': 'Part {index}',
+  'dayMode.lowAvailability': 'Fewer than half of the participants are free on all of these days.',
+  'dayMode.tooManyRanges': 'You can finalize up to {max} separate ranges at once.',
+  'dayMode.chooseManually': 'Or tap days on the calendar to choose them yourself',
+  'dayMode.pickTitle': 'Choose final days',
+  'dayMode.pickInstructions': 'Tap days on the calendar. Days next to each other become one range.',
+  'dayMode.nothingPicked': 'No days chosen yet.',
+  'dayMode.reviewFinalize': 'Finalize',
 } as const
 
 export type MessageKey = keyof typeof en

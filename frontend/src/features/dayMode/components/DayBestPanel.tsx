@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { Button } from '@/shared/components/ui/button'
 import { useT } from '@/shared/i18n'
 import type { Participant } from '@/shared/types'
 import { describeDayRange } from '../dates'
@@ -37,6 +38,11 @@ interface DayBestPanelProps {
   onLengthChange: (days: number) => void
   onMustIncludeChange: (names: string[]) => void
   onHighlight: (range: RankedDayRange | null) => void
+  disabled: boolean
+  /** Chốt nhanh một gợi ý */
+  onPick: (range: RankedDayRange) => void
+  /** Tự bấm chọn ngày trên lịch (chọn được nhiều ngày rời nhau) */
+  onChooseManually: () => void
 }
 
 /** Danh sách dải ngày liên tiếp tốt nhất, lọc theo số ngày và người bắt buộc */
@@ -50,6 +56,9 @@ export function DayBestPanel({
   onLengthChange,
   onMustIncludeChange,
   onHighlight,
+  disabled,
+  onPick,
+  onChooseManually,
 }: DayBestPanelProps) {
   const t = useT()
   const [showAllPeople, setShowAllPeople] = useState(false)
@@ -156,15 +165,38 @@ export function DayBestPanel({
                       {range.available.length}/{total}
                     </span>
                   </div>
-                  <p className="mt-2 line-clamp-2 pl-9 text-xs text-muted-foreground">
-                    {everyone ? t('best.everyone') : t('best.missing', { names: range.missing.join(', ') })}
-                  </p>
+                  <div className="mt-2 flex items-end justify-between gap-2 pl-9">
+                    <p className="line-clamp-2 min-w-0 text-xs text-muted-foreground">
+                      {everyone ? t('best.everyone') : t('best.missing', { names: range.missing.join(', ') })}
+                    </p>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={index === 0 ? 'default' : 'outline'}
+                      disabled={disabled}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onPick(range)
+                      }}
+                    >
+                      {t('best.pick')}
+                    </Button>
+                  </div>
                 </li>
               )
             })}
           </ol>
         </>
       )}
+
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onChooseManually}
+        className="mt-4 text-left text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+      >
+        {t('dayMode.chooseManually')}
+      </button>
     </section>
   )
 }

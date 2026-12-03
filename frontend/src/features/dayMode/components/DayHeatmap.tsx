@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Check } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { formatDate, fromIsoDate } from '@/lib/date-time'
@@ -23,7 +24,15 @@ interface DayHeatmapProps {
   inspected: string | null
   onInspect: (date: string, mode: InspectMode) => void
   onInspectEnd: () => void
+  /** Admin đang chọn ngày để chốt: bấm vào ngày là chọn / bỏ chọn */
+  selecting?: boolean
+  selected?: ReadonlySet<string>
+  onToggle?: (date: string) => void
+  /** Ngày đã chốt */
+  finalized?: ReadonlySet<string>
 }
+
+const NONE: ReadonlySet<string> = new Set()
 
 /** Heatmap dạng lịch tháng: mỗi ngày của event đậm theo số người rảnh */
 export function DayHeatmap({
@@ -36,6 +45,10 @@ export function DayHeatmap({
   inspected,
   onInspect,
   onInspectEnd,
+  selecting = false,
+  selected = NONE,
+  onToggle,
+  finalized = NONE,
 }: DayHeatmapProps) {
   const t = useT()
   const byDate = useMemo(() => new Map(cells.map((cell) => [cell.date, cell])), [cells])
@@ -65,30 +78,47 @@ export function DayHeatmap({
         renderDay={(date) => {
           const cell = byDate.get(date)!
           const level = getAvailabilityLevel(cell.count, total)
+          const isFinal = finalized.has(date)
+          const isSelected = selecting && selected.has(date)
           const strong = level >= 4
           // Chữ đủ tương phản trên nền xanh: nền đậm nhất ở theme sáng dùng chữ trắng, còn lại chữ tối
           const strongText = level === 5 ? 'text-white dark:text-stone-950' : 'text-stone-950'
+          const label = t('dayMode.cellLabel', { day: formatDate(date), count: cell.count, total })
           return (
             <button
               type="button"
-              aria-pressed={inspected === date}
-              aria-label={t('dayMode.cellLabel', { day: formatDate(date), count: cell.count, total })}
+              aria-pressed={selecting ? isSelected : inspected === date}
+              aria-label={isFinal ? `${label} · ${t('dayMode.finalized')}` : label}
               onPointerEnter={(event) => event.pointerType !== 'touch' && onInspect(date, 'hover')}
               onPointerLeave={onInspectEnd}
               onFocus={() => onInspect(date, 'focus')}
-              onClick={() => onInspect(date, 'pin')}
+              onClick={() => (selecting && onToggle ? onToggle(date) : onInspect(date, 'pin'))}
               className={cn(
                 dayCellClass,
                 'border-border/60',
-                getAvailabilityClass(cell.count, total),
-                strong ? strongText : 'text-foreground',
-                best.has(date) && 'outline-2 outline-offset-1 outline-primary/70 outline-dashed',
+                isFinal ? 'bg-finalized text-finalized-foreground' : getAvailabilityClass(cell.count, total),
+                !isFinal && (strong ? strongText : 'text-foreground'),
+                !selecting && best.has(date) && 'outline-2 outline-offset-1 outline-primary/70 outline-dashed',
                 highlighted.has(date) && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
-                inspected === date && 'ring-2 ring-foreground ring-offset-2 ring-offset-card',
+                isSelected && 'ring-[3px] ring-primary ring-offset-2 ring-offset-card',
+                !selecting && inspected === date && 'ring-2 ring-foreground ring-offset-2 ring-offset-card',
               )}
             >
-              <span className="text-xs font-medium tabular-nums sm:text-sm">{fromIsoDate(date).getDate()}</span>
-              <span className={cn('self-end text-[10px] font-semibold tabular-nums sm:text-xs', strong ? 'opacity-80' : 'text-muted-foreground')}>
+              <span className="flex items-center justify-between gap-1">
+                <span className="text-xs font-medium tabular-nums sm:text-sm">{fromIsoDate(date).getDate()}</span>
+                {isSelected && (
+                  <span className="grid size-4 place-items-center rounded-full bg-primary text-primary-foreground sm:size-5" aria-hidden="true">
+                    <Check className="size-2.5 sm:size-3" />
+                  </span>
+                )}
+              </span>
+              <span
+                className={cn(
+                  'self-end text-[10px] font-semibold tabular-nums sm:text-xs',
+                  isFinal || strong ? 'opacity-80' : 'text-muted-foreground',
+                )}
+              >
+                {isFinal ? <span className="hidden sm:inline">{t('dayMode.finalized')} · </span> : null}
                 {cell.count}/{total}
               </span>
             </button>

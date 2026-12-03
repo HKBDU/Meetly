@@ -65,6 +65,17 @@ test('rankDayRanges', async (t) => {
       assert.deepEqual(rankDayRanges([cell('2026-12-20', [])], people, { length: 1 }), []);
     });
 
+    await t.test('groupConsecutiveDays splits at calendar gaps', async () => {
+      const { groupConsecutiveDays, daysInRange } = await load('/src/features/dayMode/dates.ts');
+      assert.deepEqual(groupConsecutiveDays(['2026-12-24', '2026-12-21', '2026-12-22', '2026-12-25', '2026-12-22']), [
+        { startDate: '2026-12-21', endDate: '2026-12-22' },
+        { startDate: '2026-12-24', endDate: '2026-12-25' },
+      ]);
+      assert.deepEqual(groupConsecutiveDays(['2026-12-31', '2027-01-01']), [{ startDate: '2026-12-31', endDate: '2027-01-01' }]);
+      assert.deepEqual(groupConsecutiveDays([]), []);
+      assert.deepEqual(daysInRange({ startDate: '2026-12-30', endDate: '2027-01-01' }), ['2026-12-30', '2026-12-31', '2027-01-01']);
+    });
+
     await t.test('longestRun measures unbroken calendar runs', () => {
       assert.equal(longestRun([]), 0);
       assert.equal(longestRun(['2026-12-22', '2026-12-20', '2026-12-21', '2026-12-25']), 3);

@@ -1,5 +1,5 @@
-import { fromIsoDate, toIsoDate } from '@/lib/date-time'
 import type { DayHeatmapCell } from '@/shared/types'
+import { nextDay } from './dates'
 
 /** Một dải ngày liên tiếp được gợi ý để chốt */
 export interface RankedDayRange {
@@ -22,12 +22,6 @@ interface RankDayOptions {
 }
 
 export const dayRangeKey = (range: Pick<RankedDayRange, 'startDate' | 'endDate'>) => `${range.startDate}|${range.endDate}`
-
-const nextDay = (date: string) => {
-  const value = fromIsoDate(date)
-  value.setDate(value.getDate() + 1)
-  return toIsoDate(value)
-}
 
 /** Dải ngày dài nhất của event mà các ngày nối tiếp nhau trên lịch (không bị ngắt) */
 export function longestRun(dates: readonly string[]): number {

@@ -1,22 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
+import { trackEvent } from '@/lib/analytics'
 import { dateFormatter, formatDate, fromIsoDate, toIsoDate } from '@/lib/date-time'
 import { EventStatus } from '@/shared/constants'
+import { Button, Card, CardContent, CardHeader } from '@/shared/components/ui'
+import { patchEventCache } from '@/shared/hooks'
 import { useT } from '@/shared/i18n'
-import type { EventDetail } from '@/shared/types'
+import { celebrateWithSnow } from '@/shared/lib/celebrate'
+import { useChristmas } from '@/shared/lib/season'
+import type { DayHeatmapCell, EventDetail } from '@/shared/types'
 import { AvailabilityDetails } from '@/features/heatmap/components/AvailabilityDetails'
+import { finalDayRanges, finalizeDays, MAX_FINAL_SLOTS } from '../api'
+import { daysInRange, describeDayRange, groupConsecutiveDays, monthOf, type DayRange } from '../dates'
 import { dayRangeKey, longestRun, rankDayRanges, type RankedDayRange } from '../daySuggestions'
 import { DayBestPanel } from './DayBestPanel'
-import { monthOf } from '../dates'
+import { DayFinalizeDialog, type DayRangeSummary } from './DayFinalizeDialog'
 import { DayHeatmap, type InspectMode } from './DayHeatmap'
 
 const DETAILS_HIDE_DELAY_MS = 100
 const LENGTH_OPTIONS = [1, 2, 3, 4, 5, 7] as const
 const DEFAULT_LENGTH = 3
 
-/** Overview của event theo ngày: heatmap lịch tháng, gợi ý dải ngày (admin) và khung chi tiết */
+/** Số ngày và số người rảnh trọn mỗi dải, để admin xem lại trước khi chốt */
+function summarize(ranges: readonly DayRange[], cells: readonly DayHeatmapCell[]): DayRangeSummary[] {
+  const byDate = new Map(cells.map((cell) => [cell.date, cell.participants]))
+  return ranges.map((range) => {
+    const days = daysInRange(range)
+    let free = new Set(byDate.get(days[0]) ?? [])
+    for (const day of days.slice(1)) free = new Set((byDate.get(day) ?? []).filter((name) => free.has(name)))
+    return { ...range, days: days.length, available: free.size }
+  })
+}
+
+/** Overview của event theo ngày: heatmap lịch tháng, gợi ý và chốt dải ngày (admin), khung chi tiết */
 export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; canEdit: boolean }) {
   const t = useT()
+  const queryClient = useQueryClient()
+  const christmas = useChristmas().active
   const cells = useMemo(() => event.dayHeatmap ?? [], [event.dayHeatmap])
   const maxRun = useMemo(() => longestRun(event.availableDates), [event.availableDates])
   const lengthOptions = useMemo(() => {
@@ -29,11 +51,21 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
   const [inspected, setInspected] = useState<string | null>(null)
   // Event luôn có ít nhất một ngày; hôm nay chỉ để an toàn khi dữ liệu thiếu
   const [month, setMonth] = useState(() => monthOf([...event.availableDates].sort()[0] ?? toIsoDate(new Date())))
+  const [selecting, setSelecting] = useState(false)
+  const [selectedDays, setSelectedDays] = useState<string[]>([])
+  /** Các dải đang chờ xác nhận trong hộp thoại */
+  const [confirming, setConfirming] = useState<DayRange[] | null>(null)
+  const [pending, setPending] = useState(false)
   const pinned = useRef(false)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const active = useRef(true)
 
-  useEffect(() => () => {
-    if (hideTimer.current) clearTimeout(hideTimer.current)
+  useEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+      if (hideTimer.current) clearTimeout(hideTimer.current)
+    }
   }, [])
 
   // Admin sửa ngày làm dải dài nhất ngắn lại thì kéo số ngày về mức còn chọn được
@@ -55,6 +87,10 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
 
   const highlightedDays = useMemo(() => new Set(highlighted?.days ?? []), [highlighted])
   const bestDays = useMemo(() => new Set(ranges[0]?.days ?? []), [ranges])
+  const selectedSet = useMemo(() => new Set(selectedDays), [selectedDays])
+  const selectedRanges = useMemo(() => groupConsecutiveDays(selectedDays), [selectedDays])
+  const finalizedDays = useMemo(() => new Set(finalDayRanges(event).flatMap(daysInRange)), [event])
+  const confirmingSummary = useMemo(() => (confirming ? summarize(confirming, cells) : []), [confirming, cells])
 
   function highlight(range: RankedDayRange | null) {
     setHighlighted(range)
@@ -87,6 +123,37 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
     setInspected(null)
   }
 
+  function toggleDay(date: string) {
+    setSelectedDays((current) => (current.includes(date) ? current.filter((day) => day !== date) : [...current, date]))
+  }
+  function cancelSelection() {
+    setSelecting(false)
+    setSelectedDays([])
+  }
+
+  async function confirmFinalize() {
+    if (!canEdit || !confirming || pending) return
+    setPending(true)
+    try {
+      const result = await finalizeDays(event.shortCode, confirming)
+      trackEvent('finalize_event', { participants: event.participants.length, granularity: 'days', slots: confirming.length })
+      patchEventCache(queryClient, event.shortCode, (current) =>
+        result.revision >= current.revision
+          ? { ...current, ...result, meetingUrl: result.meetingUrl ?? current.meetingUrl }
+          : current,
+      )
+      if (!active.current) return
+      setConfirming(null)
+      cancelSelection()
+      toast.success(t(christmas ? 'finalize.successXmas' : 'finalize.success'))
+      celebrateWithSnow()
+    } catch (failure) {
+      if (active.current) toast.error(failure instanceof Error ? failure.message : t('api.finalize'))
+    } finally {
+      if (active.current) setPending(false)
+    }
+  }
+
   const inspectedCell = inspected ? cells.find((cell) => cell.date === inspected) : undefined
   const details = inspectedCell && {
     availableNames: inspectedCell.participants,
@@ -96,54 +163,114 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
   }
 
   return (
-    // Mobile: gợi ý → heatmap → chi tiết; desktop: heatmap bên trái, cột phải là gợi ý + chi tiết
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-1">
-        <DayHeatmap
-          cells={cells}
-          total={event.participants.length}
-          month={month}
-          onMonthChange={setMonth}
-          highlighted={highlightedDays}
-          best={bestDays}
-          inspected={inspected}
-          onInspect={inspect}
-          onInspectEnd={scheduleHide}
-        />
-      </div>
-      <div
-        className={`max-lg:contents lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5 ${
-          canEdit ? 'lg:h-[calc(100dvh-7rem)]' : 'lg:max-h-[calc(100dvh-7rem)]'
-        }`}
-      >
-        {canEdit && (
-          <div className="order-1 min-w-0 lg:flex lg:max-h-[calc(100dvh-23rem)] lg:min-h-0 lg:shrink-0 lg:flex-col">
-            <DayBestPanel
-              ranges={ranges}
-              participants={event.participants}
-              length={effectiveLength}
-              lengthOptions={lengthOptions}
-              mustInclude={mustInclude}
-              highlightedKey={highlighted ? dayRangeKey(highlighted) : null}
-              onLengthChange={setLength}
-              onMustIncludeChange={setMustInclude}
-              onHighlight={highlight}
-            />
-          </div>
-        )}
-        <div className="order-3 min-w-0 lg:flex lg:min-h-0 lg:shrink lg:flex-col">
-          <AvailabilityDetails
-            details={details ?? null}
-            participants={event.participants}
-            highlighted={mustInclude}
-            onMouseEnter={cancelHide}
-            onMouseLeave={scheduleHide}
-            onClose={closeDetails}
-            emptyTitle={t('dayMode.detailsTitle')}
-            emptyHint={t('dayMode.detailsHint')}
+    <>
+      {/* Mobile: gợi ý → heatmap → chi tiết; desktop: heatmap bên trái, cột phải là gợi ý + chi tiết */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-1">
+          <DayHeatmap
+            cells={cells}
+            total={event.participants.length}
+            month={month}
+            onMonthChange={setMonth}
+            highlighted={highlightedDays}
+            best={bestDays}
+            inspected={inspected}
+            onInspect={inspect}
+            onInspectEnd={scheduleHide}
+            selecting={canEdit && selecting}
+            selected={selectedSet}
+            onToggle={toggleDay}
+            finalized={finalizedDays}
           />
         </div>
+        <div
+          className={`max-lg:contents lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5 ${
+            canEdit ? 'lg:h-[calc(100dvh-7rem)]' : 'lg:max-h-[calc(100dvh-7rem)]'
+          }`}
+        >
+          {canEdit && !selecting && (
+            <div className="order-1 min-w-0 lg:flex lg:max-h-[calc(100dvh-23rem)] lg:min-h-0 lg:shrink-0 lg:flex-col">
+              <DayBestPanel
+                ranges={ranges}
+                participants={event.participants}
+                length={effectiveLength}
+                lengthOptions={lengthOptions}
+                mustInclude={mustInclude}
+                highlightedKey={highlighted ? dayRangeKey(highlighted) : null}
+                onLengthChange={setLength}
+                onMustIncludeChange={setMustInclude}
+                onHighlight={highlight}
+                disabled={pending}
+                onPick={(range) => setConfirming([{ startDate: range.startDate, endDate: range.endDate }])}
+                onChooseManually={() => {
+                  setHighlighted(null)
+                  setSelecting(true)
+                }}
+              />
+            </div>
+          )}
+          <div className="order-3 min-w-0 space-y-5 lg:flex lg:min-h-0 lg:shrink lg:flex-col lg:gap-5 lg:space-y-0">
+            {canEdit && selecting && (
+              <Card className="gap-3" aria-labelledby="pick-days-heading">
+                <CardHeader>
+                  <h2 id="pick-days-heading" className="font-medium">
+                    {t('dayMode.pickTitle')}
+                  </h2>
+                </CardHeader>
+                <CardContent className="grid gap-3">
+                  <p className="text-sm text-muted-foreground">{t('dayMode.pickInstructions')}</p>
+                  {selectedRanges.length > 0 ? (
+                    <ul className="grid gap-1 text-sm">
+                      {selectedRanges.map((range) => (
+                        <li key={`${range.startDate}|${range.endDate}`} className="font-medium">
+                          {describeDayRange(range)}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">{t('dayMode.nothingPicked')}</p>
+                  )}
+                  {selectedRanges.length > MAX_FINAL_SLOTS && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {t('dayMode.tooManyRanges', { max: MAX_FINAL_SLOTS })}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button variant="outline" className="flex-1" disabled={pending} onClick={cancelSelection}>
+                      {t('common.cancel')}
+                    </Button>
+                    <Button
+                      className="flex-1"
+                      disabled={pending || selectedRanges.length === 0 || selectedRanges.length > MAX_FINAL_SLOTS}
+                      onClick={() => setConfirming(selectedRanges)}
+                    >
+                      {t('dayMode.reviewFinalize')}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            <AvailabilityDetails
+              details={details ?? null}
+              participants={event.participants}
+              highlighted={mustInclude}
+              onMouseEnter={cancelHide}
+              onMouseLeave={scheduleHide}
+              onClose={closeDetails}
+              emptyTitle={t('dayMode.detailsTitle')}
+              emptyHint={t('dayMode.detailsHint')}
+            />
+          </div>
+        </div>
       </div>
-    </div>
+      <DayFinalizeDialog
+        open={confirming !== null && canEdit}
+        ranges={confirmingSummary}
+        total={event.participants.length}
+        pending={pending}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => void confirmFinalize()}
+      />
+    </>
   )
 }
