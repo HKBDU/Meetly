@@ -35,18 +35,18 @@ public class CalendarInviteTests
             FinalEndTime = new TimeOnly(11, 15),
         };
 
-    private static CalendarInvite Invite(Events entity) => CalendarInviteBuilder.FromEvent(entity, Url, Now)!;
+    private static List<CalendarInvite> Invites(Events entity) => CalendarInviteBuilder.FromEvent(entity, Url, Now);
 
     [Fact]
-    public void FromEvent_ReturnsNull_WhenNotFinalized()
+    public void FromEvent_ReturnsEmpty_WhenNotFinalized()
     {
-        Assert.Null(CalendarInviteBuilder.FromEvent(Finalized(status: EventStatus.Open), Url, Now));
+        Assert.Empty(Invites(Finalized(status: EventStatus.Open)));
     }
 
     [Fact]
     public void Ics_SpecificDate_UsesLocalTimeWithVietnamTimezone()
     {
-        var ics = CalendarInviteBuilder.ToIcs(Invite(Finalized()), Now);
+        var ics = CalendarInviteBuilder.ToIcs(Invites(Finalized()), Now);
 
         Assert.StartsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n", ics);
         Assert.EndsWith("END:VCALENDAR\r\n", ics);
@@ -66,7 +66,7 @@ public class CalendarInviteTests
     [InlineData(Repository.Enum.DayOfWeek.Wednesday, "20261202", "WE")]
     public void Ics_Weekly_StartsOnNextOccurrence_AndRepeats(Repository.Enum.DayOfWeek day, string firstDate, string byDay)
     {
-        var ics = CalendarInviteBuilder.ToIcs(Invite(Finalized(weekday: day)), Now);
+        var ics = CalendarInviteBuilder.ToIcs(Invites(Finalized(weekday: day)), Now);
 
         Assert.Contains($"DTSTART;TZID=Asia/Ho_Chi_Minh:{firstDate}T094500\r\n", ics);
         Assert.Contains($"RRULE:FREQ=WEEKLY;BYDAY={byDay}\r\n", ics);
@@ -75,7 +75,7 @@ public class CalendarInviteTests
     [Fact]
     public void Ics_EscapesSpecialCharacters()
     {
-        var ics = CalendarInviteBuilder.ToIcs(Invite(Finalized(title: @"Team, dinner; a\b")), Now);
+        var ics = CalendarInviteBuilder.ToIcs(Invites(Finalized(title: @"Team, dinner; a\b")), Now);
 
         Assert.Contains(@"SUMMARY:Team\, dinner\; a\\b" + "\r\n", ics);
         Assert.Contains(@"DESCRIPTION:Lịch họp đã chốt trên Meetly.\nXem sự kiện: ", Unfold(ics));
@@ -85,7 +85,7 @@ public class CalendarInviteTests
     public void Ics_FoldsLongLines_At75Octets_WithoutBreakingCharacters()
     {
         var title = string.Concat(Enumerable.Repeat("Buổi họp tổng kết đồ án cuối kỳ ", 6)).Trim();
-        var ics = CalendarInviteBuilder.ToIcs(Invite(Finalized(title: title)), Now);
+        var ics = CalendarInviteBuilder.ToIcs(Invites(Finalized(title: title)), Now);
 
         foreach (var line in ics.Split("\r\n"))
             Assert.True(Encoding.UTF8.GetByteCount(line) <= 75, $"Line too long: {line}");
@@ -121,7 +121,7 @@ public class CalendarInviteTests
     [Fact]
     public void GoogleCalendarUrl_SpecificDate()
     {
-        var url = CalendarInviteBuilder.GoogleCalendarUrl(Invite(Finalized(title: "Họp & ăn tối")));
+        var url = CalendarInviteBuilder.GoogleCalendarUrl(Assert.Single(Invites(Finalized(title: "Họp & ăn tối"))));
 
         Assert.StartsWith("https://calendar.google.com/calendar/render?action=TEMPLATE&", url);
         Assert.Contains("&dates=20261202T094500/20261202T111500&", url);
@@ -133,7 +133,7 @@ public class CalendarInviteTests
     [Fact]
     public void GoogleCalendarUrl_Weekly_AddsRecurrence()
     {
-        var url = CalendarInviteBuilder.GoogleCalendarUrl(Invite(Finalized(weekday: Repository.Enum.DayOfWeek.Monday)));
+        var url = CalendarInviteBuilder.GoogleCalendarUrl(Assert.Single(Invites(Finalized(weekday: Repository.Enum.DayOfWeek.Monday))));
 
         Assert.Contains("&dates=20261130T094500/20261130T111500&", url);
         Assert.EndsWith($"&recur={Uri.EscapeDataString("RRULE:FREQ=WEEKLY;BYDAY=MO")}", url);
@@ -227,7 +227,8 @@ public class CalendarInviteTests
     public void EmailTemplate_ShowsCalendarButton_OnlyWithLink()
     {
         FinalizedEmailModel Model(string? link, bool attachment) => new(
-            "Sync", "2026-12-02", null, "09:45", "11:15", 3, Url, "https://meetly-soon.vercel.app", link, attachment);
+            "Sync", [new(Guid.Empty, 1, "main", new DateOnly(2026, 12, 2), new DateOnly(2026, 12, 2), null, "09:45", "11:15")],
+            3, Url, "https://meetly-soon.vercel.app", link is null ? [] : [link], attachment);
 
         var with = FinalizedEmailTemplate.Render(Model("https://calendar.google.com/calendar/render?action=TEMPLATE&text=Sync", true));
         var without = FinalizedEmailTemplate.Render(Model(null, false));

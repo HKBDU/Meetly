@@ -44,9 +44,8 @@ export interface CreatedEvent {
   revision: number
 }
 
-export interface FinalizeResult {
+export interface FinalizeResult extends Pick<EventDetail, 'finalSlots' | 'finalSchedule'> {
   status: 2
-  finalSchedule: FinalSchedule
   meetingUrl: string | null
   revision: number
 }

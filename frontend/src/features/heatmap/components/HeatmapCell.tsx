@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { CalendarCheck2 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { formatDate } from '@/lib/date-time'
@@ -7,10 +6,11 @@ import { formatDay } from '@/shared/grid/model'
 import { rowBoundaryClass } from '@/shared/grid/rowBoundary'
 import { formatUtcOffset, type ViewerCell } from '@/shared/grid/viewer-grid'
 import { t, type Locale } from '@/shared/i18n'
-import type { EventDetail } from '@/shared/types'
+import type { EventDetail, FinalSlot } from '@/shared/types'
 import { getAvailabilityClass } from '../availability'
 import type { SelectedCell } from '../types'
 import { FinalizedSchedulePopover } from './FinalizedSchedulePopover'
+import { FinalSlotBadge } from './FinalSlotBadge'
 
 /** Vị trí của ô trong một khoảng dọc (để vẽ viền trên/dưới), null = ngoài khoảng */
 export type RangeEdge = 'single' | 'top' | 'middle' | 'bottom' | null
@@ -42,9 +42,11 @@ export interface HeatmapCellProps {
   finalized: RangeEdge
   /** Chỉ truyền cho ô thuộc lịch đã chốt (để mở popover chi tiết) */
   finalizedEvent?: EventDetail
+  finalizedSlot?: FinalSlot
   /** Số ô của lịch đã chốt, để nhãn ở ô đầu phủ hết khoảng */
   finalizedCellCount?: number
   finalizedTime?: string
+  finalizedLabel?: string
   handlers: HeatmapCellHandlers
   /** Chỉ để memo vẽ lại ô khi đổi ngôn ngữ (nhãn đọc ngôn ngữ hiện tại qua `t`) */
   locale?: Locale
@@ -67,14 +69,15 @@ export const HeatmapCell = memo(function HeatmapCell({
   suggestionHighlighted = false,
   finalized,
   finalizedEvent,
+  finalizedSlot,
   finalizedCellCount = 0,
   finalizedTime,
+  finalizedLabel,
   handlers,
 }: HeatmapCellProps) {
   const count = total === 0 ? 0 : names.length
   const { column, row } = point
   const isFinalizedStart = finalized === 'top' || finalized === 'single'
-  const schedule = finalizedEvent?.finalSchedule
 
   const start = viewerCell?.startTime ?? row.startTime
   const end = viewerCell && viewerCell.date !== viewerCell.endDate
@@ -84,7 +87,8 @@ export const HeatmapCell = memo(function HeatmapCell({
     t('cell.label', { day: viewerCell ? formatDate(viewerCell.date) : formatDay(column), start, end, count, total }) +
     (viewerCell?.repeated ? ` · ${formatUtcOffset(viewerCell.offsetMinutes)}` : '') +
     (suggestion ? t('cell.suggested') : '') +
-    (finalized ? t('cell.finalized') : '')
+    (finalized ? t('cell.finalized') : '') +
+    (finalizedLabel ? ` · ${finalizedLabel}` : '')
 
   const button = (
     <button
@@ -127,30 +131,17 @@ export const HeatmapCell = memo(function HeatmapCell({
         if (selecting && event.detail === 0) handlers.keyboardSelect(point)
       }}
     >
-      {isFinalizedStart && schedule && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-1 top-0 z-30 flex items-start gap-1 overflow-hidden rounded-md bg-gradient-to-b from-finalized/90 to-finalized px-1.5 py-1 text-left text-[10px] leading-tight font-semibold text-finalized-foreground shadow-sm sm:gap-2 sm:px-2 sm:text-xs"
-          style={{ height: `calc(${finalizedCellCount} * 1.25rem)` }}
-        >
-          <CalendarCheck2 className="mt-px size-3.5 shrink-0 sm:mt-0.5 sm:size-4" />
-          <span className="min-w-0">
-            <span className="block whitespace-nowrap">
-              {finalizedTime ?? `${schedule.startTime} – ${schedule.endTime}`}
-            </span>
-            {/* Cột hẹp (mobile) hoặc khung quá ngắn thì không đủ chỗ: chỉ hiện giờ, không để chữ bị cắt nửa */}
-            {!viewerCell && finalizedCellCount >= 3 && (
-              <span className="hidden text-finalized-foreground/80 sm:block">{t('info.finalized')}</span>
-            )}
-          </span>
-        </span>
+      {isFinalizedStart && finalizedTime && (
+        <FinalSlotBadge time={finalizedTime} label={finalizedLabel} cellCount={finalizedCellCount} />
       )}
     </button>
   )
 
   return (
     <td className={cn('relative border-r border-grid-line/60 p-0', getAvailabilityClass(count, total), rowBoundaryClass(start))}>
-      {finalized && finalizedEvent ? <FinalizedSchedulePopover event={finalizedEvent}>{button}</FinalizedSchedulePopover> : button}
+      {finalized && finalizedEvent && finalizedSlot
+        ? <FinalizedSchedulePopover event={finalizedEvent} activeSlot={finalizedSlot}>{button}</FinalizedSchedulePopover>
+        : button}
       {suggestion && !finalized && (
         <span
           aria-hidden="true"

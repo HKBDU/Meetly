@@ -45,6 +45,16 @@ public sealed class AvailabilityService : IAvailabilityService
 
         ValidateEmail(request.Email);
 
+        var isDayEvent = eventEntity.Granularity == EventGranularity.Days;
+        if ((isDayEvent && request.TimeSlots.Count > 0) || (!isDayEvent && request.AvailableDays is { Count: > 0 }))
+            throw new AvailabilityException(422, "Lịch rảnh không đúng chế độ của sự kiện.");
+
+        var availableDays = isDayEvent ? request.AvailableDays : null;
+        if (availableDays is not null &&
+            (availableDays.Count > InputLimits.MaxAvailableDates ||
+             availableDays.Any(day => !eventEntity.AvailableDates.Any(x => x.SpecificDate == day))))
+            throw new AvailabilityException(422, "Ngày rảnh không thuộc cấu hình của sự kiện.");
+
         var maxRanges = Math.Max(1, eventEntity.AvailableDates.Count) * InputLimits.MaxRangesPerDay;
         if (request.TimeSlots.Count > maxRanges)
             throw new AvailabilityException(422, $"Quá nhiều time slot (tối đa {maxRanges}).");
@@ -69,8 +79,8 @@ public sealed class AvailabilityService : IAvailabilityService
         }).ToArray();
 
         var revision = await _repository.ReplaceAsync(
-                eventEntity, participant, slots, request.Email, cancellationToken)
-            ?? throw new AvailabilityException(409, "Sự kiện không còn mở để cập nhật lịch.");
+                eventEntity, participant, slots, availableDays?.Distinct().ToArray(), request.Email, cancellationToken)
+            ?? throw new AvailabilityException(409, "Sự kiện đã thay đổi hoặc không còn mở để cập nhật lịch.");
         var timeSlots = slots
             .Select(x => new ParticipantTimeSlotResponse(
                 x.SpecificDate,
@@ -79,7 +89,7 @@ public sealed class AvailabilityService : IAvailabilityService
                 x.EndTime.ToString("HH:mm")))
             .ToList();
         await _notifier.NotifyAvailabilityChangedAsync(
-            shortCode, new AvailabilityChange(participant.Username, revision, timeSlots), cancellationToken);
+            shortCode, new AvailabilityChange(participant.Username, revision, timeSlots, eventEntity.Granularity), cancellationToken);
         return revision;
     }
 

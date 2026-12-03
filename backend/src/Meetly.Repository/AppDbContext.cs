@@ -1,4 +1,5 @@
 using Meetly.Repository.Entity;
+using Meetly.Repository.Enum;
 using Microsoft.EntityFrameworkCore;
 
 namespace Meetly.Repository;
@@ -14,6 +15,8 @@ public class AppDbContext : DbContext
     public DbSet<EventEmails> EventEmails => Set<EventEmails>();
     public DbSet<EventParticipants> EventParticipants => Set<EventParticipants>();
     public DbSet<TimeSlots> TimeSlots => Set<TimeSlots>();
+    public DbSet<FinalSlots> FinalSlots => Set<FinalSlots>();
+    public DbSet<DayVotes> DayVotes => Set<DayVotes>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,6 +27,7 @@ public class AppDbContext : DbContext
         events.Property(x => x.URL).HasMaxLength(255);
         events.Property(x => x.ShortCode).HasMaxLength(6);
         events.Property(x => x.EventType).HasConversion<short>();
+        events.Property(x => x.Granularity).HasConversion<short>().HasDefaultValue(EventGranularity.Hours).HasSentinel(EventGranularity.Hours);
         events.Property(x => x.TimeZone).HasMaxLength(50);
         events.Property(x => x.MeetingUrl).HasMaxLength(500);
         events.Property(x => x.Status).HasConversion<short>();
@@ -34,6 +38,7 @@ public class AppDbContext : DbContext
         {
             t.HasCheckConstraint("CK_Events_DailyTime", "\"DailyStartTime\" < \"DailyEndTime\"");
             t.HasCheckConstraint("CK_Events_EventType", "\"EventType\" IN (1, 2)");
+            t.HasCheckConstraint("CK_Events_Granularity", """ "Granularity" = 1 OR ("Granularity" = 2 AND "EventType" = 1) """);
             t.HasCheckConstraint("CK_Events_Status", "\"Status\" IN (1, 2, 3)");
             t.HasCheckConstraint(
                 "CK_Events_FinalSelection",
@@ -85,11 +90,39 @@ public class AppDbContext : DbContext
                 "\"StartTime\" < \"EndTime\"");
         });
 
+        var finalSlots = modelBuilder.Entity<FinalSlots>();
+        finalSlots.Property(x => x.DayOfWeek).HasConversion<short?>();
+        finalSlots.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        finalSlots.HasIndex(x => new { x.EventId, x.Order }).IsUnique();
+        finalSlots.ToTable(t =>
+        {
+            t.HasCheckConstraint(
+                "CK_FinalSlots_Time",
+                """("StartTime" IS NULL AND "EndTime" IS NULL) OR ("StartTime" IS NOT NULL AND "EndTime" IS NOT NULL AND "StartTime" < "EndTime")""");
+            t.HasCheckConstraint(
+                "CK_FinalSlots_Dates",
+                """
+                ("StartDate" IS NOT NULL AND "EndDate" IS NOT NULL AND "DayOfWeek" IS NULL AND "StartDate" <= "EndDate" AND ("StartTime" IS NULL OR "StartDate" = "EndDate"))
+                OR ("StartDate" IS NULL AND "EndDate" IS NULL AND "DayOfWeek" IS NOT NULL AND "DayOfWeek" BETWEEN 0 AND 6 AND "StartTime" IS NOT NULL)
+                """);
+        });
+
+        var dayVotes = modelBuilder.Entity<DayVotes>();
+        dayVotes.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        dayVotes.HasKey(x => new { x.ParticipantId, x.EventId, x.Date });
+        dayVotes.HasIndex(x => new { x.EventId, x.Date });
+
         events.HasMany(x => x.AvailableDates).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
         events.HasMany(x => x.Emails).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
         events.HasMany(x => x.Participants).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
         events.HasMany(x => x.TimeSlots).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
+        events.HasMany(x => x.FinalSlots).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
         participants.HasMany(x => x.TimeSlots)
+            .WithOne(x => x.Participant)
+            .HasForeignKey(x => new { x.ParticipantId, x.EventId })
+            .HasPrincipalKey(x => new { x.Id, x.EventId })
+            .OnDelete(DeleteBehavior.Cascade);
+        participants.HasMany(x => x.DayVotes)
             .WithOne(x => x.Participant)
             .HasForeignKey(x => new { x.ParticipantId, x.EventId })
             .HasPrincipalKey(x => new { x.Id, x.EventId })

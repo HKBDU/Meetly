@@ -1,4 +1,5 @@
 using Meetly.Repository.Entity;
+using Meetly.Repository.Enum;
 using Meetly.Repository.EventScheduling;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,6 +25,7 @@ public sealed class AvailabilityRepository(AppDbContext dbContext, IEventReposit
         Events eventEntity,
         EventParticipants participant,
         IReadOnlyCollection<TimeSlots> timeSlots,
+        IReadOnlyCollection<DateOnly>? availableDays,
         string? email,
         CancellationToken cancellationToken)
     {
@@ -35,10 +37,26 @@ public sealed class AvailabilityRepository(AppDbContext dbContext, IEventReposit
         if (revision is null)
             return null;
 
-        await dbContext.TimeSlots
-            .Where(x => x.EventId == eventEntity.Id && x.ParticipantId == participant.Id)
-            .ExecuteDeleteAsync(cancellationToken);
-        dbContext.TimeSlots.AddRange(timeSlots);
+        if (eventEntity.Granularity == EventGranularity.Hours)
+        {
+            await dbContext.TimeSlots
+                .Where(x => x.EventId == eventEntity.Id && x.ParticipantId == participant.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+            dbContext.TimeSlots.AddRange(timeSlots);
+        }
+        else if (availableDays is not null)
+        {
+            // The event's dates may have changed while this request was waiting for the lock.
+            if (revision != eventEntity.Revision + 1 &&
+                await dbContext.EventAvailableDates.CountAsync(x => x.EventId == eventEntity.Id &&
+                    x.SpecificDate.HasValue && availableDays.Contains(x.SpecificDate.Value), cancellationToken) != availableDays.Count)
+                return null;
+
+            await dbContext.DayVotes.Where(x => x.EventId == eventEntity.Id && x.ParticipantId == participant.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+            dbContext.DayVotes.AddRange(availableDays.Select(date =>
+                new DayVotes { EventId = eventEntity.Id, ParticipantId = participant.Id, Date = date }));
+        }
 
         if (!string.IsNullOrWhiteSpace(email))
         {

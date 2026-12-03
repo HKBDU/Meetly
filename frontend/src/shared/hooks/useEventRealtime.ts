@@ -17,7 +17,6 @@ import type {
   DayOfWeek,
   EventDetail,
   EventType,
-  FinalSchedule,
   HeatmapCellData,
   Participant,
 } from '@/shared/types'
@@ -44,10 +43,9 @@ export interface EventUpdatedPayload extends RealtimePayload {
   heatmapGrid?: HeatmapCellData[]
 }
 
-export interface EventFinalizedPayload extends RealtimePayload {
+export interface EventFinalizedPayload extends RealtimePayload, Pick<EventDetail, 'finalSlots' | 'finalSchedule'> {
   status: 2
-  finalSchedule: FinalSchedule
-  meetingUrl: string | null
+  meetingUrl?: string | null
 }
 
 export interface MeetingUrlUpdatedPayload extends RealtimePayload {
@@ -156,6 +154,7 @@ export function useEventRealtime(shortCode: string, accessToken: string | undefi
       const applied = apply(payload, (event) => ({
         ...event,
         status: payload.status,
+        finalSlots: payload.finalSlots,
         finalSchedule: payload.finalSchedule,
         meetingUrl: payload.meetingUrl === undefined ? event.meetingUrl : payload.meetingUrl,
       }))

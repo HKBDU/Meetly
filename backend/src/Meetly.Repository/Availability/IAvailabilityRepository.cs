@@ -11,11 +11,12 @@ public interface IAvailabilityRepository
         Guid participantId,
         CancellationToken cancellationToken);
 
-    /// <summary>Thay toàn bộ lịch của participant; trả revision mới, hoặc null nếu event không còn Open.</summary>
+    /// <summary>Thay lịch của participant; trả null nếu event đóng hoặc ngày được chọn không còn hợp lệ.</summary>
     Task<long?> ReplaceAsync(
         Events eventEntity,
         EventParticipants participant,
         IReadOnlyCollection<TimeSlots> timeSlots,
+        IReadOnlyCollection<DateOnly>? availableDays,
         string? email,
         CancellationToken cancellationToken);
 }

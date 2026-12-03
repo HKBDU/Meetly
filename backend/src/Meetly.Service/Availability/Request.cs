@@ -4,6 +4,7 @@ public sealed record SetAvailabilityRequest
 {
     public string? Email { get; init; }
     public List<TimeSlotsRequest> TimeSlots { get; init; } = [];
+    public List<DateOnly>? AvailableDays { get; init; }
 }
 
 public sealed record TimeSlotsRequest
