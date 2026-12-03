@@ -80,3 +80,4 @@ public static class HeatmapBuilder
     private static int CeilDiv(int value, int divisor) =>
         value >= 0 ? (value + divisor - 1) / divisor : -(-value / divisor);
 }
+
