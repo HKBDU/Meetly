@@ -14,6 +14,7 @@ import {
 } from '@/shared/lib/availabilityChanges'
 import { diffActivity, useEventActivity } from '@/shared/lib/eventActivity'
 import type {
+  DayHeatmapCell,
   DayOfWeek,
   EventDetail,
   EventType,
@@ -26,11 +27,16 @@ interface RealtimePayload {
   revision: number
 }
 
-/** Bản tin cũ gửi cả lưới; BE hiện gửi `AvailabilityChanged`, giữ lại để không hỏng trong lúc deploy */
+/**
+ * Gửi cả lưới. Event theo giờ giờ dùng `AvailabilityChanged` (giữ lại để không hỏng trong lúc deploy);
+ * event theo ngày vẫn dùng bản tin này, kèm `dayHeatmap`.
+ */
 export interface HeatmapUpdatedPayload extends RealtimePayload {
   heatmapGrid: HeatmapCellData[]
   /** Có khi BE gộp broadcast; đổi khi có người mới tham gia */
   participants?: Participant[]
+  /** Event theo ngày: cả heatmap ngày sau lần lưu mới nhất */
+  dayHeatmap?: DayHeatmapCell[]
 }
 
 export interface EventUpdatedPayload extends RealtimePayload {
@@ -94,6 +100,7 @@ export function useEventRealtime(shortCode: string, accessToken: string | undefi
         ...event,
         heatmapGrid: payload.heatmapGrid,
         participants: payload.participants ?? event.participants,
+        dayHeatmap: payload.dayHeatmap ?? event.dayHeatmap,
         // Cả lưới mới: lưới lại khớp hẳn với server ở revision này
         snapshotRevision: undefined,
         liveRevisions: undefined,
