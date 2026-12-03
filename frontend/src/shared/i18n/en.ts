@@ -513,12 +513,6 @@ export const en = {
   'dayMode.pickInstructions': 'Tap days on the calendar. Days next to each other become one range.',
   'dayMode.nothingPicked': 'No days chosen yet.',
   'dayMode.reviewFinalize': 'Finalize',
-  'dayMode.sessionOf': 'Part {index} of {total}',
-  'dayMode.trip': 'Event',
-  'dayMode.otherSessions': 'Other final days',
-  'dayMode.copyDays': 'Copy days',
-  'dayMode.copied': 'Final days copied.',
-  'dayMode.copyFailed': 'Could not copy the final days.',
   'dayMode.editNote': 'People pick whole days for this event, so there are no hours to set.',
   'dayMode.draftHint': 'Days busy for 7 hours or more between 8 AM and 10 PM are marked busy. Check them, then tap Apply.',
 } as const

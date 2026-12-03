@@ -4,13 +4,13 @@ import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, fromIsoDate } from '@/lib/date-time'
 import { useT } from '@/shared/i18n'
-import type { DayHeatmapCell, EventDetail } from '@/shared/types'
+import type { DayHeatmapCell, EventDetail, FinalSlot } from '@/shared/types'
 import { useDragSelection } from '@/features/events/hooks/useDragSelection'
 import { AVAILABILITY_LEVELS } from '@/features/heatmap/constants'
 import { getAvailabilityClass, getAvailabilityLevel, getAvailabilityLevelClass } from '@/features/heatmap/availability'
 import { dayCellClass } from '../cellClass'
-import type { DayRange } from '../dates'
-import { DayFinalizedPopover } from './DayFinalizedPopover'
+import { FinalizedSchedulePopover } from '@/features/heatmap/components/FinalizedSchedulePopover'
+import { getFinalSlots } from '@/features/heatmap/finalSlots'
 import { MonthGrid } from './MonthGrid'
 
 export type InspectMode = 'hover' | 'focus' | 'pin'
@@ -32,12 +32,9 @@ interface DayHeatmapProps {
   selecting?: boolean
   selected?: readonly string[]
   onSelectedChange?: (next: string[]) => void
-  /** Các dải đã chốt; rê chuột vào ngày đã chốt mở chi tiết và nút thêm vào lịch */
-  finalizedRanges?: readonly DayRange[]
 }
 
 const NO_DAYS: readonly string[] = []
-const NO_RANGES: readonly DayRange[] = []
 const ignore = () => undefined
 
 /** Heatmap dạng lịch tháng: mỗi ngày của event đậm theo số người rảnh */
@@ -55,18 +52,20 @@ export function DayHeatmap({
   selecting = false,
   selected = NO_DAYS,
   onSelectedChange = ignore,
-  finalizedRanges = NO_RANGES,
 }: DayHeatmapProps) {
   const t = useT()
   const byDate = useMemo(() => new Map(cells.map((cell) => [cell.date, cell])), [cells])
   const days = useMemo(() => cells.map((cell) => cell.date), [cells])
   const selectedSet = useMemo(() => new Set(selected), [selected])
-  const rangeOf = useMemo(() => {
-    const map = new Map<string, DayRange>()
-    for (const range of finalizedRanges)
-      for (const cell of cells) if (cell.date >= range.startDate && cell.date <= range.endDate) map.set(cell.date, range)
+  // Khung cả ngày đã chốt chứa từng ngày; rê chuột vào ngày đó mở cùng popover với phần "Lịch đã chốt"
+  const slotOf = useMemo(() => {
+    const map = new Map<string, FinalSlot>()
+    for (const slot of getFinalSlots(event)) {
+      if (slot.role !== 'main' || slot.startTime !== null || !slot.startDate || !slot.endDate) continue
+      for (const cell of cells) if (cell.date >= slot.startDate && cell.date <= slot.endDate) map.set(cell.date, slot)
+    }
     return map
-  }, [finalizedRanges, cells])
+  }, [event, cells])
 
   const drag = useDragSelection<string>({
     value: selected,
@@ -103,8 +102,8 @@ export function DayHeatmap({
         renderDay={(date) => {
           const cell = byDate.get(date)!
           const level = getAvailabilityLevel(cell.count, total)
-          const finalRange = rangeOf.get(date)
-          const isFinal = Boolean(finalRange)
+          const finalSlot = slotOf.get(date)
+          const isFinal = Boolean(finalSlot)
           const isSelected = selecting && selectedSet.has(date)
           const strong = level >= 4
           // Chữ đủ tương phản trên nền xanh: nền đậm nhất ở theme sáng dùng chữ trắng, còn lại chữ tối
@@ -158,10 +157,10 @@ export function DayHeatmap({
               </span>
             </button>
           )
-          return finalRange ? (
-            <DayFinalizedPopover event={event} ranges={[...finalizedRanges]} range={finalRange}>
+          return finalSlot ? (
+            <FinalizedSchedulePopover event={event} activeSlot={finalSlot}>
               {button}
-            </DayFinalizedPopover>
+            </FinalizedSchedulePopover>
           ) : (
             button
           )

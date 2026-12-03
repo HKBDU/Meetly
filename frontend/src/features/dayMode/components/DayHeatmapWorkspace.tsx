@@ -13,7 +13,7 @@ import { useChristmas } from '@/shared/lib/season'
 import type { DayHeatmapCell, EventDetail } from '@/shared/types'
 import { AvailabilityDetails } from '@/features/heatmap/components/AvailabilityDetails'
 import { FinalizedScheduleSummary } from '@/features/heatmap/components/FinalizedScheduleSummary'
-import { finalDayRanges, finalizeDays, MAX_FINAL_SLOTS } from '../api'
+import { finalizeDays, MAX_FINAL_SLOTS } from '../api'
 import { daysInRange, describeDayRange, groupConsecutiveDays, monthOf, type DayRange } from '../dates'
 import { dayRangeKey, longestRun, rankDayRanges, type RankedDayRange } from '../daySuggestions'
 import { DayBestPanel } from './DayBestPanel'
@@ -93,7 +93,6 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
   const highlightedDays = useMemo(() => new Set(highlighted?.days ?? []), [highlighted])
   const bestDays = useMemo(() => new Set(ranges[0]?.days ?? []), [ranges])
   const selectedRanges = useMemo(() => groupConsecutiveDays(selectedDays), [selectedDays])
-  const finalizedRanges = useMemo(() => finalDayRanges(event), [event])
   const confirmingSummary = useMemo(() => (confirming ? summarize(confirming, cells) : []), [confirming, cells])
 
   function highlight(range: RankedDayRange | null) {
@@ -184,7 +183,6 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
             selecting={canEdit && selecting}
             selected={selectedDays}
             onSelectedChange={setSelectedDays}
-            finalizedRanges={finalizedRanges}
           />
         </div>
         <div

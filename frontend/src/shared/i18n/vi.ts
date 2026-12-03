@@ -513,12 +513,6 @@ export const vi: Record<RequiredKey, string> = {
   'dayMode.pickInstructions': 'Bấm các ngày trên lịch. Các ngày liền nhau sẽ gộp thành một dải.',
   'dayMode.nothingPicked': 'Chưa chọn ngày nào.',
   'dayMode.reviewFinalize': 'Chốt',
-  'dayMode.sessionOf': 'Đợt {index}/{total}',
-  'dayMode.trip': 'Sự kiện',
-  'dayMode.otherSessions': 'Các ngày chốt khác',
-  'dayMode.copyDays': 'Chép ngày',
-  'dayMode.copied': 'Đã chép các ngày đã chốt.',
-  'dayMode.copyFailed': 'Không chép được các ngày đã chốt.',
   'dayMode.editNote': 'Sự kiện này chọn cả ngày nên không có khung giờ.',
   'dayMode.draftHint': 'Ngày bận từ 7 tiếng trở lên trong khung 8h–22h được đánh dấu Bận. Xem lại, chỉnh trên lịch rồi bấm Áp dụng.',
 }

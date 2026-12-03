@@ -77,13 +77,15 @@ test('rankDayRanges', async (t) => {
     });
 
     await t.test('builds an all-day Google Calendar link with an exclusive end date', async () => {
-      const { buildAllDayGoogleCalendarUrl } = await load('/src/features/dayMode/calendarLinks.ts');
+      const { buildGoogleCalendarUrl } = await load('/src/shared/lib/calendar.ts');
       const event = { title: 'Đi Đà Lạt', url: 'https://meetly.test/e/ABC123', timezone: 'Asia/Ho_Chi_Minh', meetingUrl: null };
-      const url = new URL(buildAllDayGoogleCalendarUrl(event, { startDate: '2026-12-30', endDate: '2026-12-31' }));
+      const slot = (startDate, endDate) => ({ id: 's', order: 1, role: 'main', startDate, endDate, dayOfWeek: null, startTime: null, endTime: null });
+      const url = new URL(buildGoogleCalendarUrl(event, slot('2026-12-30', '2026-12-31')));
       assert.equal(url.searchParams.get('dates'), '20261230/20270101');
       assert.equal(url.searchParams.get('text'), 'Đi Đà Lạt');
+      assert.equal(url.searchParams.get('recur'), null);
       assert.equal(url.searchParams.get('location'), null);
-      const withRoom = new URL(buildAllDayGoogleCalendarUrl({ ...event, meetingUrl: 'https://meet.jit.si/x' }, { startDate: '2026-12-21', endDate: '2026-12-21' }));
+      const withRoom = new URL(buildGoogleCalendarUrl({ ...event, meetingUrl: 'https://meet.jit.si/x' }, slot('2026-12-21', '2026-12-21')));
       assert.equal(withRoom.searchParams.get('dates'), '20261221/20261222');
       assert.equal(withRoom.searchParams.get('location'), 'https://meet.jit.si/x');
     });

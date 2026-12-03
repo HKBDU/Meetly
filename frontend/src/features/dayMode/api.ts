@@ -1,7 +1,6 @@
 import { api, getApiErrorMessage } from '@/lib/axios'
 import { t } from '@/shared/i18n'
-import type { EventDetail, FinalSlot } from '@/shared/types'
-import { getFinalSlots } from '@/features/heatmap/finalSlots'
+import type { FinalSlot } from '@/shared/types'
 import type { DayRange } from './dates'
 
 /**
@@ -42,11 +41,4 @@ export async function finalizeDays(shortCode: string, ranges: readonly DayRange[
   } catch (error) {
     throw new Error(getApiErrorMessage(error, t('api.finalize')), { cause: error })
   }
-}
-
-/** Các dải ngày đã chốt của event (khung cả ngày, theo thứ tự) */
-export function finalDayRanges(event: EventDetail): DayRange[] {
-  return getFinalSlots(event)
-    .filter((slot) => slot.role === 'main' && slot.startTime === null && slot.startDate && slot.endDate)
-    .map((slot) => ({ startDate: slot.startDate!, endDate: slot.endDate! }))
 }
