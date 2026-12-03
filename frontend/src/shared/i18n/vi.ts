@@ -508,4 +508,10 @@ export const vi: Record<RequiredKey, string> = {
   'dayMode.pickInstructions': 'Bấm các ngày trên lịch. Các ngày liền nhau sẽ gộp thành một dải.',
   'dayMode.nothingPicked': 'Chưa chọn ngày nào.',
   'dayMode.reviewFinalize': 'Chốt',
+  'dayMode.sessionOf': 'Đợt {index}/{total}',
+  'dayMode.trip': 'Sự kiện',
+  'dayMode.otherSessions': 'Các ngày chốt khác',
+  'dayMode.copyDays': 'Chép ngày',
+  'dayMode.copied': 'Đã chép các ngày đã chốt.',
+  'dayMode.copyFailed': 'Không chép được các ngày đã chốt.',
 }

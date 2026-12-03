@@ -4,15 +4,19 @@ import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDate, fromIsoDate } from '@/lib/date-time'
 import { useT } from '@/shared/i18n'
-import type { DayHeatmapCell } from '@/shared/types'
+import type { DayHeatmapCell, EventDetail } from '@/shared/types'
+import { useDragSelection } from '@/features/events/hooks/useDragSelection'
 import { AVAILABILITY_LEVELS } from '@/features/heatmap/constants'
 import { getAvailabilityClass, getAvailabilityLevel, getAvailabilityLevelClass } from '@/features/heatmap/availability'
 import { dayCellClass } from '../cellClass'
+import type { DayRange } from '../dates'
+import { DayFinalizedPopover } from './DayFinalizedPopover'
 import { MonthGrid } from './MonthGrid'
 
 export type InspectMode = 'hover' | 'focus' | 'pin'
 
 interface DayHeatmapProps {
+  event: EventDetail
   cells: readonly DayHeatmapCell[]
   total: number
   month: Date
@@ -24,18 +28,21 @@ interface DayHeatmapProps {
   inspected: string | null
   onInspect: (date: string, mode: InspectMode) => void
   onInspectEnd: () => void
-  /** Admin đang chọn ngày để chốt: bấm vào ngày là chọn / bỏ chọn */
+  /** Admin đang chọn ngày để chốt: bấm hoặc kéo qua các ngày để chọn / bỏ chọn */
   selecting?: boolean
-  selected?: ReadonlySet<string>
-  onToggle?: (date: string) => void
-  /** Ngày đã chốt */
-  finalized?: ReadonlySet<string>
+  selected?: readonly string[]
+  onSelectedChange?: (next: string[]) => void
+  /** Các dải đã chốt; rê chuột vào ngày đã chốt mở chi tiết và nút thêm vào lịch */
+  finalizedRanges?: readonly DayRange[]
 }
 
-const NONE: ReadonlySet<string> = new Set()
+const NO_DAYS: readonly string[] = []
+const NO_RANGES: readonly DayRange[] = []
+const ignore = () => undefined
 
 /** Heatmap dạng lịch tháng: mỗi ngày của event đậm theo số người rảnh */
 export function DayHeatmap({
+  event,
   cells,
   total,
   month,
@@ -46,13 +53,30 @@ export function DayHeatmap({
   onInspect,
   onInspectEnd,
   selecting = false,
-  selected = NONE,
-  onToggle,
-  finalized = NONE,
+  selected = NO_DAYS,
+  onSelectedChange = ignore,
+  finalizedRanges = NO_RANGES,
 }: DayHeatmapProps) {
   const t = useT()
   const byDate = useMemo(() => new Map(cells.map((cell) => [cell.date, cell])), [cells])
   const days = useMemo(() => cells.map((cell) => cell.date), [cells])
+  const selectedSet = useMemo(() => new Set(selected), [selected])
+  const rangeOf = useMemo(() => {
+    const map = new Map<string, DayRange>()
+    for (const range of finalizedRanges)
+      for (const cell of cells) if (cell.date >= range.startDate && cell.date <= range.endDate) map.set(cell.date, range)
+    return map
+  }, [finalizedRanges, cells])
+
+  const drag = useDragSelection<string>({
+    value: selected,
+    onChange: onSelectedChange,
+    dataAttribute: 'data-date',
+    parseKey: (raw) => raw,
+    isSelectable: (key) => selecting && byDate.has(key),
+  })
+  const toggle = (date: string) =>
+    onSelectedChange(selected.includes(date) ? selected.filter((day) => day !== date) : [...selected, date])
 
   return (
     <section className="min-w-0" aria-labelledby="heatmap-heading">
@@ -75,24 +99,35 @@ export function DayHeatmap({
         month={month}
         onMonthChange={onMonthChange}
         caption={t('dayMode.heatmapCaption')}
+        tableProps={selecting ? { className: 'touch-pan-y select-none', onTouchMove: drag.onContainerTouchMove } : undefined}
         renderDay={(date) => {
           const cell = byDate.get(date)!
           const level = getAvailabilityLevel(cell.count, total)
-          const isFinal = finalized.has(date)
-          const isSelected = selecting && selected.has(date)
+          const finalRange = rangeOf.get(date)
+          const isFinal = Boolean(finalRange)
+          const isSelected = selecting && selectedSet.has(date)
           const strong = level >= 4
           // Chữ đủ tương phản trên nền xanh: nền đậm nhất ở theme sáng dùng chữ trắng, còn lại chữ tối
           const strongText = level === 5 ? 'text-white dark:text-stone-950' : 'text-stone-950'
           const label = t('dayMode.cellLabel', { day: formatDate(date), count: cell.count, total })
-          return (
+          const button = (
             <button
               type="button"
+              data-date={date}
               aria-pressed={selecting ? isSelected : inspected === date}
               aria-label={isFinal ? `${label} · ${t('dayMode.finalized')}` : label}
-              onPointerEnter={(event) => event.pointerType !== 'touch' && onInspect(date, 'hover')}
+              onPointerEnter={(pointer) => pointer.pointerType !== 'touch' && onInspect(date, 'hover')}
               onPointerLeave={onInspectEnd}
               onFocus={() => onInspect(date, 'focus')}
-              onClick={() => (selecting && onToggle ? onToggle(date) : onInspect(date, 'pin'))}
+              onMouseDown={() => selecting && drag.onItemMouseDown(date)}
+              onMouseEnter={() => selecting && drag.onItemMouseEnter(date)}
+              onTouchStart={(touch) => selecting && drag.onItemTouchStart(date, touch)}
+              onClick={(click) => {
+                // Đang chọn: chuột / chạm đã xử lý qua kéo chọn, chỉ còn bàn phím (Enter / Space, `detail = 0`)
+                if (selecting) {
+                  if (click.detail === 0) toggle(date)
+                } else onInspect(date, 'pin')
+              }}
               className={cn(
                 dayCellClass,
                 'border-border/60',
@@ -122,6 +157,13 @@ export function DayHeatmap({
                 {cell.count}/{total}
               </span>
             </button>
+          )
+          return finalRange ? (
+            <DayFinalizedPopover event={event} ranges={[...finalizedRanges]} range={finalRange}>
+              {button}
+            </DayFinalizedPopover>
+          ) : (
+            button
           )
         }}
       />

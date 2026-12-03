@@ -508,6 +508,12 @@ export const en = {
   'dayMode.pickInstructions': 'Tap days on the calendar. Days next to each other become one range.',
   'dayMode.nothingPicked': 'No days chosen yet.',
   'dayMode.reviewFinalize': 'Finalize',
+  'dayMode.sessionOf': 'Part {index} of {total}',
+  'dayMode.trip': 'Event',
+  'dayMode.otherSessions': 'Other final days',
+  'dayMode.copyDays': 'Copy days',
+  'dayMode.copied': 'Final days copied.',
+  'dayMode.copyFailed': 'Could not copy the final days.',
 } as const
 
 export type MessageKey = keyof typeof en

@@ -87,9 +87,8 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
 
   const highlightedDays = useMemo(() => new Set(highlighted?.days ?? []), [highlighted])
   const bestDays = useMemo(() => new Set(ranges[0]?.days ?? []), [ranges])
-  const selectedSet = useMemo(() => new Set(selectedDays), [selectedDays])
   const selectedRanges = useMemo(() => groupConsecutiveDays(selectedDays), [selectedDays])
-  const finalizedDays = useMemo(() => new Set(finalDayRanges(event).flatMap(daysInRange)), [event])
+  const finalizedRanges = useMemo(() => finalDayRanges(event), [event])
   const confirmingSummary = useMemo(() => (confirming ? summarize(confirming, cells) : []), [confirming, cells])
 
   function highlight(range: RankedDayRange | null) {
@@ -123,9 +122,6 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
     setInspected(null)
   }
 
-  function toggleDay(date: string) {
-    setSelectedDays((current) => (current.includes(date) ? current.filter((day) => day !== date) : [...current, date]))
-  }
   function cancelSelection() {
     setSelecting(false)
     setSelectedDays([])
@@ -168,6 +164,7 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="order-2 min-w-0 lg:order-none lg:col-start-1 lg:row-start-1">
           <DayHeatmap
+            event={event}
             cells={cells}
             total={event.participants.length}
             month={month}
@@ -178,9 +175,9 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
             onInspect={inspect}
             onInspectEnd={scheduleHide}
             selecting={canEdit && selecting}
-            selected={selectedSet}
-            onToggle={toggleDay}
-            finalized={finalizedDays}
+            selected={selectedDays}
+            onSelectedChange={setSelectedDays}
+            finalizedRanges={finalizedRanges}
           />
         </div>
         <div
