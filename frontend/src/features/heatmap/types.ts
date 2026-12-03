@@ -84,7 +84,8 @@ export interface FinalizeDialogProps {
 }
 
 export interface EditEventDialogProps {
-  event: EditableEvent
+  /** `granularity` để form theo ngày ẩn khung giờ */
+  event: EditableEvent & Pick<EventDetail, 'granularity'>
   disabled?: boolean
   onSave: (payload: EditableEvent) => Promise<void>
 }

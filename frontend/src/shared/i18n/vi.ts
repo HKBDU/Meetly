@@ -514,4 +514,5 @@ export const vi: Record<RequiredKey, string> = {
   'dayMode.copyDays': 'Chép ngày',
   'dayMode.copied': 'Đã chép các ngày đã chốt.',
   'dayMode.copyFailed': 'Không chép được các ngày đã chốt.',
+  'dayMode.editNote': 'Sự kiện này chọn cả ngày nên không có khung giờ.',
 }

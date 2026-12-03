@@ -39,7 +39,11 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
   const t = useT()
   const queryClient = useQueryClient()
   const christmas = useChristmas().active
-  const cells = useMemo(() => event.dayHeatmap ?? [], [event.dayHeatmap])
+  // Dựng ô theo ngày của event: admin vừa thêm ngày thì ngày đó hiện ngay (0 người) trước khi heatmap mới tải về
+  const cells = useMemo(() => {
+    const byDate = new Map((event.dayHeatmap ?? []).map((cell) => [cell.date, cell]))
+    return [...event.availableDates].sort().map((date) => byDate.get(date) ?? { date, participants: [], count: 0 })
+  }, [event.dayHeatmap, event.availableDates])
   const maxRun = useMemo(() => longestRun(event.availableDates), [event.availableDates])
   const lengthOptions = useMemo(() => {
     const options = LENGTH_OPTIONS.filter((days) => days <= maxRun)

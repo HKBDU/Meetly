@@ -18,6 +18,8 @@ interface EventFormProps {
   submitting?: boolean
   error?: string
   className?: string
+  /** Event theo ngày: không có khung giờ và không đổi sang thứ hằng tuần được */
+  byDay?: boolean
 }
 
 /** Form sửa tên, ngày và khung giờ của event (dialog Edit Event) */
@@ -29,6 +31,7 @@ export function EventForm({
   submitting = false,
   error,
   className,
+  byDay = false,
 }: EventFormProps) {
   const t = useT()
   const {
@@ -66,21 +69,27 @@ export function EventForm({
           onDatesChange={(next) => setValue('dates', next, validate)}
           onWeekdaysChange={(next) => setValue('weekdays', next, validate)}
           error={errors.dates?.message ?? errors.weekdays?.message}
+          typeLocked={byDay}
         />
       </div>
 
-      <div className="grid gap-2">
-        <FieldLabel>{t('common.hoursTitle')}</FieldLabel>
-        <HoursField
-          start={dailyStartTime}
-          end={dailyEndTime}
-          onChange={(start, end) => {
-            setValue('dailyStartTime', start, validate)
-            setValue('dailyEndTime', end, validate)
-          }}
-          error={errors.dailyEndTime?.message}
-        />
-      </div>
+      {byDay ? (
+        // BE bỏ qua khung giờ của event theo ngày; form vẫn gửi giờ đang có cho hợp lệ
+        <p className="rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">{t('dayMode.editNote')}</p>
+      ) : (
+        <div className="grid gap-2">
+          <FieldLabel>{t('common.hoursTitle')}</FieldLabel>
+          <HoursField
+            start={dailyStartTime}
+            end={dailyEndTime}
+            onChange={(start, end) => {
+              setValue('dailyStartTime', start, validate)
+              setValue('dailyEndTime', end, validate)
+            }}
+            error={errors.dailyEndTime?.message}
+          />
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
