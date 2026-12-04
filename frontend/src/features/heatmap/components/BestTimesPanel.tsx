@@ -11,7 +11,7 @@ import { DURATION_OPTIONS, MAX_FINAL_SLOTS } from '../constants'
 import { getSlotAvailability, isSameSlot } from '../selection'
 import { rankedKey, type RankedTime } from '../suggestions'
 import type { SelectedFinalSlot, SlotValidationError, SuggestSlotsStatus } from '../types'
-import { DraftSelectionBox, SlotErrorAlert } from './ScheduleControls'
+import { SlotErrorAlert } from './ScheduleControls'
 
 const PARTICIPANTS_COLLAPSED = 6
 const DEFAULT_QUICK_PICK = 3
@@ -152,6 +152,41 @@ function Chip({ active, onClick, children, label }: { active: boolean; onClick: 
   )
 }
 
+/** Vùng vừa kéo trên lưới: xem ngày, giờ, số người rảnh rồi bấm "Thêm khung". Một lớp nền nhạt, không viền */
+function DraftPreview({ event, draft, disabled, onAdd }: {
+  event: EventDetail
+  draft: FinalSchedule
+  disabled: boolean
+  onAdd: () => void
+}) {
+  const t = useT()
+  const view = useTimeView()
+  const display = describeRange(view, draft, event.timezone)
+  const stats = getSlotAvailability(event, draft)
+  return (
+    <div className="rounded-xl bg-selection/10 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{t('finalize.draftLabel')}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {t('finalize.availableCount', { available: stats.availableCount, total: stats.total })}
+        </span>
+      </div>
+      <p className="mt-1 text-base font-semibold tabular-nums">{display.time}</p>
+      <p className="text-xs text-muted-foreground">{display.day}</p>
+      {stats.isLowAttendance && (
+        <p className="mt-1 flex items-center gap-1 text-xs font-medium text-highlight">
+          <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+          {t('finalize.lowAttendance')}
+        </p>
+      )}
+      <Button type="button" size="sm" disabled={disabled} onClick={onAdd} className="mt-2.5 w-full">
+        <Plus className="size-4" aria-hidden="true" />
+        {t('finalize.addSlot')}
+      </Button>
+    </div>
+  )
+}
+
 export interface BestTimesPanelProps {
   event?: EventDetail
   times: RankedTime[]
@@ -161,8 +196,10 @@ export interface BestTimesPanelProps {
   highlightedKey: string | null
   disabled: boolean
   selectedSlots?: readonly SelectedFinalSlot[]
-  draft?: FinalSchedule | null
   selectingGrid?: boolean
+  /** Vùng vừa kéo trên lưới, chờ bấm "Thêm khung" */
+  draft?: FinalSchedule | null
+  onAddDraft?: () => void
   slotError?: SlotValidationError | null
   suggestStatus?: SuggestSlotsStatus | null
   onDurationChange: (minutes: number) => void
@@ -172,7 +209,6 @@ export interface BestTimesPanelProps {
   onToggleSlot?: (slot: RankedTime) => void
   onChooseManually?: () => void
   onToggleGridSelect?: () => void
-  onAddDraft?: () => void
   onRemoveSlot?: (id: string) => void
   onSuggest?: (count: number) => void
   onCancel?: () => void
@@ -190,8 +226,9 @@ export function BestTimesPanel({
   highlightedKey,
   disabled,
   selectedSlots = [],
-  draft = null,
   selectingGrid = false,
+  draft = null,
+  onAddDraft,
   slotError = null,
   suggestStatus = null,
   onDurationChange,
@@ -201,7 +238,6 @@ export function BestTimesPanel({
   onToggleSlot,
   onChooseManually,
   onToggleGridSelect,
-  onAddDraft,
   onRemoveSlot,
   onSuggest,
   onCancel,
@@ -492,16 +528,11 @@ export function BestTimesPanel({
         )}
 
         {selectingGrid && (
-          <div role="status" aria-label={t('best.manualActive')} className="space-y-2.5 rounded-xl border border-selection/40 bg-selection/5 p-3">
+          // Chỉ một dòng hướng dẫn, không khung; kéo xong thì hiện vùng đang chọn để xem lại trước khi thêm
+          <div role="status" aria-label={t('best.manualActive')} className="space-y-2">
             <p className="text-xs leading-5 text-muted-foreground">{t('select.help')}</p>
             {event && draft && onAddDraft && (
-              <DraftSelectionBox
-                event={event}
-                draft={draft}
-                disabled={disabled}
-                remaining={remaining}
-                onAddDraft={onAddDraft}
-              />
+              <DraftPreview event={event} draft={draft} disabled={disabled || remaining === 0} onAdd={onAddDraft} />
             )}
           </div>
         )}

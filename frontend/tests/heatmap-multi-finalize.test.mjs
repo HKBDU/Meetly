@@ -702,6 +702,8 @@ test('ScheduleControls, Heatmap, and FinalizeDialog render multi-slot controls, 
     )
     assert.match(unifiedSelectedHtml, /2\/10 slots/)
     assert.match(unifiedSelectedHtml, /Grid selection active/)
+    // Kéo xong xem lại vùng đang chọn rồi mới bấm "Add slot"
+    assert.match(unifiedSelectedHtml, /Current selection/)
     assert.match(unifiedSelectedHtml, /Add slot/)
     assert.match(unifiedSelectedHtml, /aria-label="Selected"/)
     assert.match(unifiedSelectedHtml, /Under 50% available/)
