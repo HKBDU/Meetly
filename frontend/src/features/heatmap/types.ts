@@ -1,7 +1,7 @@
 import type { FinalizeResult } from '@/shared/api/events'
 import type { RankedTime } from './suggestions'
 import type { TimeColumn, TimeRow } from '@/shared/grid/model'
-import type { EditableEvent, EventDetail, FinalSchedule, Participant } from '@/shared/types'
+import type { EditableEvent, EventDetail, FinalSchedule, FinalizeMode, FinalizeRequest, Participant } from '@/shared/types'
 
 export const HeatmapPendingAction = {
   Finalize: 'finalize',
@@ -38,10 +38,22 @@ export interface CellDetails {
   availableNames: string[]
 }
 
+export interface SelectedFinalSlot extends FinalSchedule {
+  id: string
+}
+
+export type SlotValidationError = 'invalid' | 'limitReached' | 'overlap'
+
+export interface SuggestSlotsStatus {
+  kind: 'added' | 'partial' | 'none' | 'invalidCount'
+  requested: number
+  found: number
+}
+
 export interface HeatmapPageProps {
   event: EventDetail
   isAdmin?: boolean
-  onFinalize?: (slot: FinalSchedule) => Promise<FinalizeResult>
+  onFinalize?: (payload: FinalizeRequest) => Promise<FinalizeResult>
   onUpdateEvent?: (payload: EditableEvent) => Promise<void>
   onUpdateMeetingUrl?: (meetingUrl: string | null) => Promise<void>
   onOpenMySchedule?: () => void
@@ -66,19 +78,31 @@ export interface AvailabilityDetailsProps {
 }
 
 export interface ScheduleControlsProps {
-  selected: FinalSchedule | null
+  event: EventDetail
+  draft: FinalSchedule | null
+  selectedSlots: readonly SelectedFinalSlot[]
   selecting: boolean
   disabled: boolean
+  slotError: SlotValidationError | null
+  suggestStatus: SuggestSlotsStatus | null
   onBegin: () => void
   onCancel: () => void
+  onAddDraft: () => void
+  onRemoveSlot: (id: string) => void
+  onSuggest: (count: number) => void
   onConfirm: () => void
 }
 
 export interface FinalizeDialogProps {
   open: boolean
-  selected: FinalSchedule | null
-  timezone: string
+  event: EventDetail
+  slots: readonly SelectedFinalSlot[]
+  mode: FinalizeMode
+  mainSlotId?: string | null
   pending: boolean
+  onModeChange: (mode: FinalizeMode) => void
+  onSelectMainSlot?: (id: string) => void
+  onRemoveSlot: (id: string) => void
   onClose: () => void
   onConfirm: () => void
 }
@@ -112,6 +136,6 @@ export interface HeatmapWorkspaceProps {
   onDurationChange: (minutes: number) => void
   onMustIncludeChange: (names: string[]) => void
   pending: HeatmapPendingAction | null
-  onFinalize?: (slot: FinalSchedule) => Promise<FinalizeResult>
+  onFinalize?: (payload: FinalizeRequest) => Promise<FinalizeResult>
   onPendingChange: (action: HeatmapPendingAction | null) => void
 }

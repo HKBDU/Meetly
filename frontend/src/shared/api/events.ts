@@ -1,6 +1,6 @@
 import { api, getApiErrorMessage } from '@/lib/axios'
 import { t, type MessageKey } from '@/shared/i18n'
-import type { DayOfWeek, EditableEvent, EventDetail, EventGranularity, EventType, FinalSchedule } from '@/shared/types'
+import type { DayOfWeek, EditableEvent, EventDetail, EventGranularity, EventType, FinalizeRequest } from '@/shared/types'
 
 /**
  * Mọi request của một event. Token của participant hiện tại do interceptor trong
@@ -130,7 +130,7 @@ export async function updateEvent(shortCode: string, payload: EditableEvent): Pr
   )
 }
 
-export function finalizeEvent(shortCode: string, payload: FinalSchedule): Promise<FinalizeResult> {
+export function finalizeEvent(shortCode: string, payload: FinalizeRequest): Promise<FinalizeResult> {
   return unwrap(
     api.post<FinalizeResult>(eventEndpoint(shortCode, '/finalize'), payload),
     'api.finalize',

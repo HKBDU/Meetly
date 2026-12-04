@@ -35,6 +35,8 @@ export interface HeatmapCellProps {
   total: number
   selecting: boolean
   selection: RangeEdge
+  selectionOrder?: number
+  draftSelection?: RangeEdge
   suggestion: RangeEdge
   /** Thứ hạng trong Best times (hiện nhãn ở ô đầu khung) */
   suggestionRank?: number
@@ -64,6 +66,8 @@ export const HeatmapCell = memo(function HeatmapCell({
   total,
   selecting,
   selection,
+  selectionOrder,
+  draftSelection = null,
   suggestion,
   suggestionRank,
   suggestionHighlighted = false,
@@ -86,6 +90,7 @@ export const HeatmapCell = memo(function HeatmapCell({
   const label =
     t('cell.label', { day: viewerCell ? formatDate(viewerCell.date) : formatDay(column), start, end, count, total }) +
     (viewerCell?.repeated ? ` · ${formatUtcOffset(viewerCell.offsetMinutes)}` : '') +
+    (selection || draftSelection ? t('cell.selected') : '') +
     (suggestion ? t('cell.suggested') : '') +
     (finalized ? t('cell.finalized') : '') +
     (finalizedLabel ? ` · ${finalizedLabel}` : '')
@@ -101,7 +106,7 @@ export const HeatmapCell = memo(function HeatmapCell({
       )}
       aria-label={label}
       title={label}
-      aria-pressed={Boolean(selection || finalized)}
+      aria-pressed={Boolean(selection || draftSelection || finalized)}
       aria-controls="availability-details"
       onPointerEnter={(event) => {
         if (event.pointerType !== 'touch') handlers.inspect(point, names, count, 'hover')
@@ -166,7 +171,32 @@ export const HeatmapCell = memo(function HeatmapCell({
         </span>
       )}
       {selection && !finalized && (
-        <span aria-hidden="true" className={cn('pointer-events-none absolute inset-0 border-x-2 border-selection', edgeClass(selection))} />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-0 z-10 border-x-2 border-selection bg-selection/15',
+            edgeClass(selection),
+            (selection === 'top' || selection === 'single') && 'rounded-t-sm',
+            (selection === 'bottom' || selection === 'single') && 'rounded-b-sm',
+          )}
+        >
+          {selectionOrder !== undefined && (selection === 'top' || selection === 'single') && (
+            <span className="absolute -top-2 -left-1.5 grid size-4 place-items-center rounded-full bg-selection text-[10px] font-semibold text-background tabular-nums shadow-soft">
+              {selectionOrder}
+            </span>
+          )}
+        </span>
+      )}
+      {draftSelection && !finalized && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-0 z-10 border-x-2 border-dashed border-selection/85 bg-selection/10',
+            edgeClass(draftSelection),
+            (draftSelection === 'top' || draftSelection === 'single') && 'rounded-t-sm',
+            (draftSelection === 'bottom' || draftSelection === 'single') && 'rounded-b-sm',
+          )}
+        />
       )}
       {finalized && (
         <span aria-hidden="true" className={cn('pointer-events-none absolute inset-0 z-20 border-x-2 border-finalized/60', edgeClass(finalized))} />

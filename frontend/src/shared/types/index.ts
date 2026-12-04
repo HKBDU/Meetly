@@ -50,6 +50,22 @@ export interface FinalSlot {
   endTime: string | null
 }
 
+export type FinalizeMode = 'series' | 'backup'
+
+export interface FinalSlotInput {
+  startDate: string | null
+  endDate: string | null
+  dayOfWeek: DayOfWeek | null
+  startTime: string | null
+  endTime: string | null
+}
+
+export interface FinalizeRequest {
+  mode: FinalizeMode
+  slots: FinalSlotInput[]
+  meetingUrl: string | null
+}
+
 export interface EventDetail {
   title: string
   shortCode: string

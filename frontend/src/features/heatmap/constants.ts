@@ -6,3 +6,9 @@ export const DURATION_OPTIONS = [30, 60, 90, 120] as const
 
 export const AVAILABILITY_LEVELS = [0, 1, 2, 3, 4, 5] as const
 export type AvailabilityLevel = (typeof AVAILABILITY_LEVELS)[number]
+
+/** Giới hạn số khung giờ chốt mỗi lần; khớp `InputLimits.MaxFinalSlots` bên BE */
+export const MAX_FINAL_SLOTS = 10
+
+/** Ngưỡng cảnh báo ít người rảnh (< 50%) */
+export const LOW_ATTENDANCE_THRESHOLD = 0.5

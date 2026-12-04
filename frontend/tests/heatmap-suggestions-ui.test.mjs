@@ -36,12 +36,19 @@ test('Admin suggestions have no manual trigger button', async () => {
       }),
     );
 
-    // Admin thấy danh sách Best times xếp hạng ngay, không cần nút bấm hay chế độ chọn riêng
+    // Admin thấy accordion Chốt giờ cho cả nhóm đóng gọn như nút bấm, bên trong vẫn đủ công cụ khi mở
     assert.doesNotMatch(html, /Find Suggested Times/);
     assert.equal(DEFAULT_MEETING_DURATION, 60);
-    assert.match(html, /Best times/);
+    assert.match(html, /Finalize time for the group/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.match(html, /grid-rows-\[0fr\]/);
+    assert.doesNotMatch(html, /class="truncate">Finalize time for the group/);
+    assert.match(html, /Lock in the best time slots and notify everyone\./);
+    assert.match(html, /Drag on the grid to choose another time/);
     assert.match(html, /aria-label="Ranked times"/);
-    assert.match(html, />Pick</);
+    assert.doesNotMatch(html, />Pick</);
+    assert.match(html, /<button[^>]*aria-pressed="false"/);
+    assert.match(html, /<button[^>]*disabled=""[^>]*>Confirm &amp; finalize<\/button>/);
     // Gợi ý trên lưới dùng màu thương hiệu, không còn viền đỏ
     assert.doesNotMatch(html, /border-suggestion/);
 
