@@ -4,7 +4,7 @@ import { TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/shared/components/ui'
 import { useT } from '@/shared/i18n'
-import { MAX_FINAL_SLOTS } from '../api'
+import { LOW_ATTENDANCE_THRESHOLD, MAX_FINAL_SLOTS } from '@/features/heatmap/constants'
 import { describeDayRange, type DayRange } from '../dates'
 
 export interface DayRangeSummary extends DayRange {
@@ -56,7 +56,7 @@ export function DayFinalizeDialog({ open, ranges, total, pending, onClose, onCon
 
         <ul className="grid max-h-64 gap-2 overflow-y-auto">
           {ranges.map((range, index) => {
-            const low = total > 0 && range.available / total < 0.5
+            const low = total > 0 && range.available < total * LOW_ATTENDANCE_THRESHOLD
             return (
               <li key={`${range.startDate}|${range.endDate}`} className="rounded-lg bg-secondary px-3 py-2.5">
                 <div className="flex items-start justify-between gap-3">

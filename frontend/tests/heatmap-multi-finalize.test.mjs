@@ -661,13 +661,17 @@ test('ScheduleControls, Heatmap, and FinalizeDialog render multi-slot controls, 
     assert.match(unifiedEmptyHtml, /Finalize time for the group/)
     assert.match(unifiedEmptyHtml, /aria-expanded="true"/)
     assert.match(unifiedEmptyHtml, /grid-rows-\[1fr\]/)
-    assert.match(unifiedEmptyHtml, /Lock in the best time slots and notify everyone\./)
+    assert.match(unifiedEmptyHtml, /Tick a suggestion or drag on the grid\. Up to 10 slots\./)
     assert.match(unifiedEmptyHtml, /0\/10 slots/)
-    assert.match(unifiedEmptyHtml, /Pick on grid/)
+    assert.match(unifiedEmptyHtml, />Drag on grid</)
     assert.doesNotMatch(unifiedEmptyHtml, />Pick</)
+    assert.match(unifiedEmptyHtml, /Nothing selected yet\./)
     assert.match(unifiedEmptyHtml, /<button[^>]*disabled=""[^>]*>Confirm &amp; finalize<\/button>/)
-    assert.ok(unifiedEmptyHtml.indexOf('</ol>') < unifiedEmptyHtml.indexOf('Pick on grid'))
-    assert.ok(unifiedEmptyHtml.indexOf('</ol>') < unifiedEmptyHtml.indexOf('Suggest 3 sessions'))
+    // Thứ tự 3 bước: gợi ý + công cụ chọn → đã chọn → chốt
+    const emptyOrder = ['Pick time slots', '</ol>', 'Quick pick top 3', 'Drag on grid', 'Selected (0)', 'Confirm &amp; finalize']
+    emptyOrder.slice(1).forEach((text, index) =>
+      assert.ok(unifiedEmptyHtml.indexOf(emptyOrder[index]) < unifiedEmptyHtml.indexOf(text), `${emptyOrder[index]} before ${text}`),
+    )
 
     const unifiedSelectedHtml = renderToStaticMarkup(
       createElement(BestTimesPanel, {
@@ -698,12 +702,16 @@ test('ScheduleControls, Heatmap, and FinalizeDialog render multi-slot controls, 
     )
     assert.match(unifiedSelectedHtml, /2\/10 slots/)
     assert.match(unifiedSelectedHtml, /Grid selection active/)
+    // Kéo xong xem lại vùng đang chọn rồi mới bấm "Add slot"
+    assert.match(unifiedSelectedHtml, /Current selection/)
     assert.match(unifiedSelectedHtml, /Add slot/)
     assert.match(unifiedSelectedHtml, /aria-label="Selected"/)
     assert.match(unifiedSelectedHtml, /Under 50% available/)
     assert.match(unifiedSelectedHtml, />Confirm &amp; finalize \(2\)<\/button>/)
-    assert.ok(unifiedSelectedHtml.indexOf('</ol>') < unifiedSelectedHtml.indexOf('Selected time slots'))
-    assert.ok(unifiedSelectedHtml.indexOf('Selected time slots') < unifiedSelectedHtml.indexOf('Grid selection active'))
+    assert.match(unifiedSelectedHtml, />Stop dragging on grid</)
+    assert.match(unifiedSelectedHtml, /Only found 2 of 4/)
+    assert.ok(unifiedSelectedHtml.indexOf('</ol>') < unifiedSelectedHtml.indexOf('Grid selection active'))
+    assert.ok(unifiedSelectedHtml.indexOf('Grid selection active') < unifiedSelectedHtml.indexOf('Selected (2)'))
     assert.match(unifiedSelectedHtml, /lg:overscroll-auto/)
     assert.match(unifiedSelectedHtml, /overscroll-auto/)
     assert.doesNotMatch(unifiedSelectedHtml, /overscroll-contain/)
@@ -739,9 +747,11 @@ test('ScheduleControls, Heatmap, and FinalizeDialog render multi-slot controls, 
         }),
       )
       assert.match(unifiedViHtml, /Chốt giờ cho cả nhóm/)
-      assert.match(unifiedViHtml, /Chốt khung giờ ưng ý nhất và thông báo cho mọi người\./)
+      assert.match(unifiedViHtml, /Tick khung gợi ý hoặc kéo trên lưới\./)
       assert.match(unifiedViHtml, /1\/10 khung/)
-      assert.match(unifiedViHtml, /Kéo trên lưới để chọn giờ khác/)
+      assert.match(unifiedViHtml, /Đã chọn \(1\)/)
+      assert.match(unifiedViHtml, />Kéo trên lưới</)
+      assert.match(unifiedViHtml, /Chọn nhanh top 3/)
       assert.match(unifiedViHtml, /Xác nhận &amp; chốt \(1\)/)
     } finally {
       setLocale('en')

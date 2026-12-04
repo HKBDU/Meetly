@@ -236,6 +236,7 @@ export function HeatmapWorkspace({
     return true
   }
 
+  /** Kéo xong admin xem lại giờ trong hộp "Vùng đang chọn", bấm "Thêm khung" mới vào danh sách */
   function addDraftSlot() {
     if (!draftRange) return
     if (appendCandidate(draftRange)) {
@@ -402,7 +403,6 @@ export function HeatmapWorkspace({
                 highlightedKey={highlighted ? rankedKey(highlighted) : null}
                 disabled={pending !== null || !onFinalize}
                 selectedSlots={selectedSlots}
-                draft={selectingFinal ? draftRange : null}
                 selectingGrid={selectingFinal}
                 slotError={slotError}
                 suggestStatus={suggestStatus}
@@ -411,6 +411,7 @@ export function HeatmapWorkspace({
                 onHighlight={highlight}
                 onToggleSlot={toggleBestTime}
                 onToggleGridSelect={toggleGridSelect}
+                draft={selectingFinal ? draftRange : null}
                 onAddDraft={addDraftSlot}
                 onRemoveSlot={removeSelectedSlot}
                 onSuggest={suggestSessions}

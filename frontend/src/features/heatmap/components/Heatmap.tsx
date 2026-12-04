@@ -147,15 +147,12 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
             if (selection) selectionOrder = index + 1
           }
           const draftSelection = edge(draftSelected)
+          // Gợi ý chỉ khoanh nét đứt, không đánh số: trên lưới chỉ khung ĐÃ CHỌN mới có số, đỡ lẫn hai loại số
           let suggestion: RangeEdge = null
-          let suggestionRank: number | undefined
           let suggestionHighlighted = false
           for (let index = 0; index < bestTimes.length && suggestion === null; index++) {
             suggestion = edge(bestTimes[index])
-            if (suggestion) {
-              suggestionRank = index + 1
-              suggestionHighlighted = rankedKey(bestTimes[index]) === highlightedKey
-            }
+            if (suggestion) suggestionHighlighted = rankedKey(bestTimes[index]) === highlightedKey
           }
           return (
             <HeatmapCell
@@ -170,7 +167,6 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
               selectionOrder={selectionOrder}
               draftSelection={draftSelection}
               suggestion={suggestion}
-              suggestionRank={suggestionRank}
               suggestionHighlighted={suggestionHighlighted}
               finalized={finalized}
               finalizedEvent={finalized ? event : undefined}
