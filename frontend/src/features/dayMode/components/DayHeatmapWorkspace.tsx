@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { trackEvent } from '@/lib/analytics'
 import { dateFormatter, formatDate, fromIsoDate, toIsoDate } from '@/lib/date-time'
 import { EventStatus } from '@/shared/constants'
-import { Button, Card, CardContent, CardHeader } from '@/shared/components/ui'
+import { finalizeEvent } from '@/shared/api/events'
 import { patchEventCache } from '@/shared/hooks'
 import { useT } from '@/shared/i18n'
 import { celebrateWithSnow } from '@/shared/lib/celebrate'
@@ -13,8 +13,7 @@ import { useChristmas } from '@/shared/lib/season'
 import type { DayHeatmapCell, EventDetail } from '@/shared/types'
 import { AvailabilityDetails } from '@/features/heatmap/components/AvailabilityDetails'
 import { FinalizedScheduleSummary } from '@/features/heatmap/components/FinalizedScheduleSummary'
-import { finalizeDays, MAX_FINAL_SLOTS } from '../api'
-import { daysInRange, describeDayRange, groupConsecutiveDays, monthOf, type DayRange } from '../dates'
+import { daysInRange, groupConsecutiveDays, monthOf, type DayRange } from '../dates'
 import { dayRangeKey, longestRun, rankDayRanges, type RankedDayRange } from '../daySuggestions'
 import { DayBestPanel } from './DayBestPanel'
 import { DayFinalizeDialog, type DayRangeSummary } from './DayFinalizeDialog'
@@ -93,6 +92,7 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
   const highlightedDays = useMemo(() => new Set(highlighted?.days ?? []), [highlighted])
   const bestDays = useMemo(() => new Set(ranges[0]?.days ?? []), [ranges])
   const selectedRanges = useMemo(() => groupConsecutiveDays(selectedDays), [selectedDays])
+  const selectedSummary = useMemo(() => summarize(selectedRanges, cells), [selectedRanges, cells])
   const confirmingSummary = useMemo(() => (confirming ? summarize(confirming, cells) : []), [confirming, cells])
 
   function highlight(range: RankedDayRange | null) {
@@ -131,11 +131,33 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
     setSelectedDays([])
   }
 
+  /** Tick dải gợi ý: đã chọn đủ cả dải thì bỏ hết, còn không thì thêm các ngày còn thiếu */
+  function toggleRange(range: DayRange) {
+    const days = daysInRange(range)
+    setSelectedDays((current) => {
+      const chosen = new Set(current)
+      return days.every((day) => chosen.has(day))
+        ? current.filter((day) => !days.includes(day))
+        : [...current, ...days.filter((day) => !chosen.has(day))]
+    })
+    setMonth(monthOf(range.startDate))
+  }
+
+  function removeRange(range: DayRange) {
+    const days = new Set(daysInRange(range))
+    setSelectedDays((current) => current.filter((day) => !days.has(day)))
+  }
+
   async function confirmFinalize() {
     if (!canEdit || !confirming || pending) return
     setPending(true)
     try {
-      const result = await finalizeDays(event.shortCode, confirming)
+      // Event theo ngày luôn chốt kiểu `series`, khung không có giờ; `meetingUrl: null` để BE giữ link đã gắn
+      const result = await finalizeEvent(event.shortCode, {
+        mode: 'series',
+        slots: confirming.map(({ startDate, endDate }) => ({ startDate, endDate, dayOfWeek: null, startTime: null, endTime: null })),
+        meetingUrl: null,
+      })
       trackEvent('finalize_event', { participants: event.participants.length, granularity: 'days', slots: confirming.length })
       patchEventCache(queryClient, event.shortCode, (current) =>
         result.revision >= current.revision
@@ -185,13 +207,10 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
             onSelectedChange={setSelectedDays}
           />
         </div>
-        <div
-          className={`max-lg:contents lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5 ${
-            canEdit ? 'lg:h-[calc(100dvh-7rem)]' : 'lg:max-h-[calc(100dvh-7rem)]'
-          }`}
-        >
-          {canEdit && !selecting && (
-            <div className="order-1 min-w-0 lg:flex lg:max-h-[calc(100dvh-23rem)] lg:min-h-0 lg:shrink-0 lg:flex-col">
+        {/* Cột phải xếp theo luồng trang như lưới giờ; mobile `contents` để xếp Chốt ngày → lịch → chi tiết */}
+        <div className="max-lg:contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          {canEdit && (
+            <div className="order-1 min-w-0">
               <DayBestPanel
                 ranges={ranges}
                 participants={event.participants}
@@ -203,55 +222,21 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
                 onMustIncludeChange={setMustInclude}
                 onHighlight={highlight}
                 disabled={pending}
-                onPick={(range) => setConfirming([{ startDate: range.startDate, endDate: range.endDate }])}
-                onChooseManually={() => {
+                selectedDays={selectedDays}
+                selected={selectedSummary}
+                selecting={selecting}
+                onToggleSelecting={() => {
                   setHighlighted(null)
-                  setSelecting(true)
+                  setSelecting((on) => !on)
                 }}
+                onToggleRange={toggleRange}
+                onRemoveRange={removeRange}
+                onConfirm={() => setConfirming(selectedRanges)}
+                onCancel={cancelSelection}
               />
             </div>
           )}
-          <div className="order-3 min-w-0 space-y-5 lg:flex lg:min-h-0 lg:shrink lg:flex-col lg:gap-5 lg:space-y-0">
-            {canEdit && selecting && (
-              <Card className="gap-3" aria-labelledby="pick-days-heading">
-                <CardHeader>
-                  <h2 id="pick-days-heading" className="font-medium">
-                    {t('dayMode.pickTitle')}
-                  </h2>
-                </CardHeader>
-                <CardContent className="grid gap-3">
-                  <p className="text-sm text-muted-foreground">{t('dayMode.pickInstructions')}</p>
-                  {selectedRanges.length > 0 ? (
-                    <ul className="grid gap-1 text-sm">
-                      {selectedRanges.map((range) => (
-                        <li key={`${range.startDate}|${range.endDate}`} className="font-medium">
-                          {describeDayRange(range)}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">{t('dayMode.nothingPicked')}</p>
-                  )}
-                  {selectedRanges.length > MAX_FINAL_SLOTS && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {t('dayMode.tooManyRanges', { max: MAX_FINAL_SLOTS })}
-                    </p>
-                  )}
-                  <div className="flex gap-2">
-                    <Button variant="outline" className="flex-1" disabled={pending} onClick={cancelSelection}>
-                      {t('common.cancel')}
-                    </Button>
-                    <Button
-                      className="flex-1"
-                      disabled={pending || selectedRanges.length === 0 || selectedRanges.length > MAX_FINAL_SLOTS}
-                      onClick={() => setConfirming(selectedRanges)}
-                    >
-                      {t('dayMode.reviewFinalize')}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+          <div className="order-3 min-w-0">
             <AvailabilityDetails
               details={details ?? null}
               participants={event.participants}

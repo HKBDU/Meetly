@@ -70,6 +70,9 @@ export function HeatmapWorkspace({
   const busy = useRef(false)
   const active = useRef(true)
   const slotSeq = useRef(0)
+  /** Vùng đang kéo bằng chuột / chạm, đọc lúc thả tay (listener trên window không thấy state mới nhất) */
+  const dragRange = useRef<FinalSchedule | null>(null)
+  const commitDrag = useRef<(range: FinalSchedule) => void>(() => undefined)
 
   const selectingFinal = mode === HeatmapSelectionMode.SelectFinal
   const activeMainSlotId = selectedSlots.some((slot) => slot.id === mainSlotId)
@@ -119,10 +122,16 @@ export function HeatmapWorkspace({
 
   useEffect(() => {
     active.current = true
+    // Thả chuột là thêm luôn vùng vừa kéo vào danh sách, không cần bấm "Thêm khung"
     const stopDragging = () => {
+      if (!anchor.current) return
       anchor.current = null
+      const range = dragRange.current
+      dragRange.current = null
+      if (range) commitDrag.current(range)
     }
     const cancelMidDrag = () => {
+      dragRange.current = null
       if (anchor.current) {
         anchor.current = null
         setDraftRange(null)
@@ -162,12 +171,16 @@ export function HeatmapWorkspace({
         if (!selectingRef.current) return
         anchor.current = cell
         setSlotError(null)
-        setDraftRange(normalizeSelection(cell, cell))
+        dragRange.current = normalizeSelection(cell, cell)
+        setDraftRange(dragRange.current)
       },
       extend: (cell) => {
         if (!selectingRef.current || !anchor.current) return
         const range = normalizeSelection(anchor.current, cell)
-        if (range) setDraftRange(range)
+        if (range) {
+          dragRange.current = range
+          setDraftRange(range)
+        }
       },
       keyboardSelect: (cell, extendRange = false) => {
         if (!selectingRef.current) return
@@ -244,6 +257,13 @@ export function HeatmapWorkspace({
       setDraftRange(null)
     }
   }
+
+  // Luôn trỏ tới bản mới nhất của `appendCandidate` (đọc danh sách đã chọn hiện tại)
+  useEffect(() => {
+    commitDrag.current = (range) => {
+      if (appendCandidate(range)) setDraftRange(null)
+    }
+  })
 
   function removeSelectedSlot(id: string) {
     setSelectedSlots((prev) => prev.filter((slot) => slot.id !== id))

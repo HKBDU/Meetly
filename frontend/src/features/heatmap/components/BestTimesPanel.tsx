@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Check, ChevronDown, MousePointerClick, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Minus, MousePointerClick, Plus, Sparkles, Star, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Badge, Button } from '@/shared/components/ui'
@@ -8,17 +8,127 @@ import { useT, type Translate } from '@/shared/i18n'
 import { useChristmas } from '@/shared/lib/season'
 import type { EventDetail, FinalSchedule, Participant } from '@/shared/types'
 import { DURATION_OPTIONS, MAX_FINAL_SLOTS } from '../constants'
-import { isSameSlot } from '../selection'
+import { getSlotAvailability, isSameSlot } from '../selection'
 import { rankedKey, type RankedTime } from '../suggestions'
 import type { SelectedFinalSlot, SlotValidationError, SuggestSlotsStatus } from '../types'
-import {
-  DraftSelectionBox,
-  SelectedSlotsList,
-  SlotErrorAlert,
-  SuggestSessionsBox,
-} from './ScheduleControls'
+import { DraftSelectionBox, SlotErrorAlert } from './ScheduleControls'
 
 const PARTICIPANTS_COLLAPSED = 6
+const DEFAULT_QUICK_PICK = 3
+
+/** Tiêu đề một bước: số thứ tự trong vòng tròn, tên bước, phần phụ bên phải */
+function StepHeading({ step, title, children }: { step: number; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <span className="grid size-5 shrink-0 place-items-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums">
+          {step}
+        </span>
+        {title}
+      </p>
+      {children}
+    </div>
+  )
+}
+
+/** "Chọn nhanh top N": tự thêm N khung tốt nhất không trùng nhau; − / + để đổi N trong khoảng còn trống */
+function QuickPick({ remaining, disabled, onSuggest }: { remaining: number; disabled: boolean; onSuggest: (count: number) => void }) {
+  const t = useT()
+  const [wanted, setWanted] = useState(DEFAULT_QUICK_PICK)
+  const count = Math.max(1, Math.min(wanted, remaining))
+  const off = disabled || remaining === 0
+  const step = (delta: number) => setWanted(Math.max(1, Math.min(count + delta, remaining)))
+  return (
+    <div className="flex w-full min-w-0 items-center rounded-md border border-input bg-card shadow-xs">
+      <button
+        type="button"
+        aria-label={t('best.quickPickLess')}
+        disabled={off || count <= 1}
+        onClick={() => step(-1)}
+        className="grid size-8 shrink-0 place-items-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+      >
+        <Minus className="size-3.5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        disabled={off}
+        onClick={() => onSuggest(count)}
+        className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 border-x border-input px-2 text-sm font-medium whitespace-nowrap hover:bg-muted/50 disabled:opacity-50"
+      >
+        <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+        {t('best.quickPick', { count })}
+      </button>
+      <button
+        type="button"
+        aria-label={t('best.quickPickMore')}
+        disabled={off || count >= remaining}
+        onClick={() => step(1)}
+        className="grid size-8 shrink-0 place-items-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+      >
+        <Plus className="size-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+/** Các khung đã chọn, mỗi khung một dòng gọn: thứ tự, ngày · giờ, số người rảnh, nút bỏ */
+function SelectedRows({
+  event,
+  slots,
+  disabled,
+  onRemove,
+}: {
+  event: EventDetail
+  slots: readonly SelectedFinalSlot[]
+  disabled: boolean
+  onRemove?: (id: string) => void
+}) {
+  const t = useT()
+  const view = useTimeView()
+  return (
+    <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto overscroll-auto">
+      {slots.map((slot, index) => {
+        const display = describeRange(view, slot, event.timezone)
+        const stats = getSlotAvailability(event, slot)
+        return (
+          <li key={slot.id} className="flex items-center gap-2 rounded-lg bg-muted/50 py-1 pr-1 pl-2">
+            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-selection text-[11px] font-semibold text-background tabular-nums">
+              {index + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm">
+                <span className="font-medium tabular-nums">{display.time}</span>
+                <span className="text-muted-foreground"> · {display.day}</span>
+              </p>
+              {stats.isLowAttendance && (
+                <p className="flex items-center gap-1 text-xs font-medium text-highlight">
+                  <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                  {t('finalize.lowAttendance')}
+                </p>
+              )}
+            </div>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {stats.availableCount}/{stats.total}
+            </span>
+            {onRemove && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={disabled}
+                aria-label={t('finalize.removeSlot', { day: display.day, time: display.time })}
+                onClick={() => onRemove(slot.id)}
+                className="shrink-0 text-muted-foreground hover:text-destructive"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 /** 30 -> "30m", 60 -> "1h", 90 -> "1.5h" */
 const durationLabel = (t: Translate, minutes: number) =>
@@ -104,6 +214,7 @@ export function BestTimesPanel({
   const panelId = useId()
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [showAllPeople, setShowAllPeople] = useState(false)
+  const [showPeople, setShowPeople] = useState(() => mustInclude.length > 0)
   const total = participants.length
   const visiblePeople = showAllPeople ? participants : participants.slice(0, PARTICIPANTS_COLLAPSED)
   const hiddenCount = participants.length - visiblePeople.length
@@ -181,8 +292,8 @@ export function BestTimesPanel({
               expanded ? 'translate-y-0' : '-translate-y-2',
             )}
           >
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-xs leading-relaxed text-muted-foreground">{t('best.subtitle')}</p>
+            {/* Bước 1: chọn khung. Tick thẻ gợi ý, chọn nhanh top N, hoặc kéo trên lưới */}
+            <StepHeading step={1} title={t('best.step1')}>
               <Badge
                 variant={selectedCount > 0 ? 'default' : 'secondary'}
                 className={cn(
@@ -192,9 +303,12 @@ export function BestTimesPanel({
               >
                 {t('finalize.slotsCount', { count: selectedCount, max: MAX_FINAL_SLOTS })}
               </Badge>
-            </div>
+            </StepHeading>
+            <p className="mt-1 pl-7 text-xs leading-relaxed text-muted-foreground">
+              {t('best.step1Hint', { max: MAX_FINAL_SLOTS })}
+            </p>
 
-      <div className="mt-3 shrink-0 space-y-2.5">
+      <div className="mt-3 shrink-0 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-muted-foreground">{t('best.length')}</span>
           <div className="flex gap-1" role="group" aria-label={t('best.length')}>
@@ -208,7 +322,18 @@ export function BestTimesPanel({
 
         {participants.length > 0 && (
           <div>
-            <p className="text-xs text-muted-foreground">{t('best.mustInclude')}</p>
+            {/* Ít dùng nên thu gọn; đang lọc theo ai thì mở sẵn để thấy */}
+            <button
+              type="button"
+              aria-expanded={showPeople}
+              onClick={() => setShowPeople((open) => !open)}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <ChevronRight className={cn('size-3.5 transition-transform', showPeople && 'rotate-90')} aria-hidden="true" />
+              {t('best.mustInclude')}
+              {mustInclude.length > 0 && <span className="font-medium text-brand tabular-nums">({mustInclude.length})</span>}
+            </button>
+            {showPeople && (
             <div className={cn('mt-1.5 flex flex-wrap gap-1.5', showAllPeople && 'lg:-m-1 lg:max-h-28 lg:overflow-y-auto lg:p-1')}>
               {visiblePeople.map((person) => {
                 const active = mustInclude.includes(person.username)
@@ -231,11 +356,11 @@ export function BestTimesPanel({
                 </button>
               )}
             </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Vùng giữa: khung gợi ý ở trên, khung các time slot đã chọn nằm ngay bên dưới */}
       <div className="mt-3 space-y-3">
         {times.length === 0 ? (
           <p role="status" className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
@@ -284,52 +409,45 @@ export function BestTimesPanel({
                       onClick={() => handleToggleSlot(slot)}
                     >
                       <div className="flex items-start gap-3">
-                        {christmas && index === 0 ? (
-                          // Mùa Giáng sinh: hạng 1 là ngôi sao vàng lấp lánh như ở trang chủ
-                          <span className="relative grid size-6 shrink-0 place-items-center">
-                            <svg viewBox="0 0 24 24" aria-hidden="true" className="xmas-star absolute -inset-1 size-8 text-festive-gold">
-                              <path d="M12 1l2.6 7.4L22 11l-7.4 2.6L12 21l-2.6-7.4L2 11l7.4-2.6z" fill="currentColor" />
-                            </svg>
-                            <span className="relative text-[10px] font-bold text-amber-950 tabular-nums">1</span>
-                          </span>
-                        ) : (
-                          <span
-                            className={cn(
-                              'grid size-6 shrink-0 place-items-center rounded-full text-xs font-medium tabular-nums',
-                              index === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                            )}
-                          >
-                            {index + 1}
-                          </span>
-                        )}
+                        {/* Ô tick: nhìn là biết bấm vào để chọn / bỏ chọn */}
+                        <span
+                          aria-label={isSelected ? t('best.picked') : undefined}
+                          className={cn(
+                            'mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border transition-colors',
+                            isSelected ? 'border-brand bg-brand text-primary-foreground' : 'border-foreground/30 bg-card',
+                          )}
+                        >
+                          {isSelected && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
+                        </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium">{display.day}</p>
-                          <p className="text-sm text-muted-foreground tabular-nums">
-                            {display.time}
+                          <p className="flex items-center gap-1.5 text-sm font-medium">
+                            <span className="min-w-0 truncate">{display.day}</span>
+                            {index === 0 && (
+                              <span
+                                className={cn(
+                                  'inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-semibold',
+                                  christmas ? 'bg-festive-gold/20 text-amber-800 dark:text-amber-300' : 'bg-brand-soft text-brand',
+                                )}
+                              >
+                                {christmas && <Star className="size-2.5 fill-current" aria-hidden="true" />}
+                                {t('best.top')}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-sm text-muted-foreground tabular-nums">{display.time}</p>
+                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                            {everyone ? t('best.everyone') : t('best.missing', { names: slot.missing.join(', ') })}
                           </p>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <span
-                            className={cn(
-                              'rounded-full px-2 py-0.5 text-xs font-medium tabular-nums',
-                              everyone ? 'bg-brand-soft text-brand' : 'bg-muted text-muted-foreground',
-                            )}
-                          >
-                            {slot.available.length}/{total}
-                          </span>
-                          {isSelected && (
-                            <span
-                              aria-label={t('best.picked')}
-                              className="grid size-5 place-items-center rounded-full bg-brand text-primary-foreground"
-                            >
-                              <Check className="size-3" strokeWidth={2.5} aria-hidden="true" />
-                            </span>
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums',
+                            everyone ? 'bg-brand-soft text-brand' : 'bg-muted text-muted-foreground',
                           )}
-                        </div>
+                        >
+                          {slot.available.length}/{total}
+                        </span>
                       </div>
-                      <p className="mt-2 line-clamp-2 pl-9 text-xs text-muted-foreground">
-                        {everyone ? t('best.everyone') : t('best.missing', { names: slot.missing.join(', ') })}
-                      </p>
                     </button>
                   </li>
                 )
@@ -338,51 +456,43 @@ export function BestTimesPanel({
           </div>
         )}
 
-        {event && onRemoveSlot && (
-          <SelectedSlotsList
-            event={event}
-            selectedSlots={selectedSlots}
-            disabled={disabled}
-            onRemoveSlot={onRemoveSlot}
-          />
-        )}
-      </div>
-
-      {/* Nhóm công cụ chọn thêm khung giờ (kéo lưới + gợi ý N buổi) và nút xác nhận nằm tách biệt ở ngoài danh sách */}
-      <div className="mt-3 shrink-0 space-y-2 border-t pt-3">
-        {!selectingGrid ? (
-          <button
+        {/* Hai cách chọn thêm: tự chọn top N không trùng nhau, hoặc kéo trên lưới */}
+        <div className="grid gap-2">
+          {onSuggest && (
+            <QuickPick remaining={remaining} disabled={disabled} onSuggest={onSuggest} />
+          )}
+          <Button
             type="button"
+            size="sm"
+            variant={selectingGrid ? 'default' : 'outline'}
+            aria-pressed={selectingGrid}
             disabled={disabled}
-            aria-pressed={false}
             onClick={handleToggleGrid}
+            className="w-full"
+          >
+            <MousePointerClick className="size-4" aria-hidden="true" />
+            {selectingGrid ? t('best.dragGridOff') : t('best.dragGrid')}
+          </Button>
+        </div>
+
+        {suggestStatus && (
+          <p
+            role="status"
             className={cn(
-              'group flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-primary/45 bg-brand-soft/25 px-3 py-2 text-left transition-all duration-150',
-              'hover:border-primary hover:bg-brand-soft/50 focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
-              'disabled:pointer-events-none disabled:opacity-50',
+              'text-xs',
+              suggestStatus.kind === 'invalidCount' || suggestStatus.kind === 'none' ? 'text-highlight' : 'text-muted-foreground',
             )}
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-card text-brand shadow-xs ring-1 ring-border transition-transform group-hover:scale-105">
-                <MousePointerClick className="size-3.5" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 text-xs font-medium text-foreground">{t('best.manual')}</span>
-            </span>
-            <span className="shrink-0 rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors group-hover:border-primary/40 group-hover:text-brand">
-              {t('best.manualEnable')}
-            </span>
-          </button>
-        ) : (
-          <div className="space-y-2.5 rounded-xl border border-selection/40 bg-selection/5 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-xs font-medium text-foreground">
-                <MousePointerClick className="size-3.5 shrink-0 text-selection" aria-hidden="true" />
-                {t('best.manualActive')}
-              </span>
-              <Button type="button" size="xs" variant="ghost" disabled={disabled} onClick={handleToggleGrid}>
-                {t('best.manualDone')}
-              </Button>
-            </div>
+            {suggestStatus.kind === 'added' && t('finalize.suggestAdded', { count: suggestStatus.found })}
+            {suggestStatus.kind === 'partial' &&
+              t('finalize.suggestPartial', { found: suggestStatus.found, requested: suggestStatus.requested })}
+            {suggestStatus.kind === 'none' && t('finalize.suggestNone')}
+            {suggestStatus.kind === 'invalidCount' && t('finalize.errorSuggestCount', { max: Math.max(1, remaining) })}
+          </p>
+        )}
+
+        {selectingGrid && (
+          <div role="status" aria-label={t('best.manualActive')} className="space-y-2.5 rounded-xl border border-selection/40 bg-selection/5 p-3">
             <p className="text-xs leading-5 text-muted-foreground">{t('select.help')}</p>
             {event && draft && onAddDraft && (
               <DraftSelectionBox
@@ -397,18 +507,22 @@ export function BestTimesPanel({
         )}
 
         <SlotErrorAlert error={slotError} />
+      </div>
 
-        {onSuggest && (
-          <SuggestSessionsBox
-            remaining={remaining}
-            disabled={disabled}
-            suggestStatus={suggestStatus}
-            onSuggest={onSuggest}
-            compact
-          />
+      {/* Bước 2: các khung đã chọn, mỗi khung một dòng, bỏ được từng khung */}
+      <div className="mt-4 border-t pt-3">
+        <StepHeading step={2} title={t('best.step2', { count: selectedCount })} />
+        {selectedCount === 0 ? (
+          <p className="mt-1 pl-7 text-xs text-muted-foreground">{t('best.nothingSelected')}</p>
+        ) : (
+          event && <SelectedRows event={event} slots={selectedSlots} disabled={disabled} onRemove={onRemoveSlot} />
         )}
+      </div>
 
-        <div className="flex items-center gap-2 pt-0.5">
+      {/* Bước 3: chốt */}
+      <div className="mt-4 border-t pt-3">
+        <StepHeading step={3} title={t('best.step3')} />
+        <div className="mt-2 flex items-center gap-2">
           <Button
             type="button"
             disabled={disabled || selectedCount === 0 || !onConfirm}

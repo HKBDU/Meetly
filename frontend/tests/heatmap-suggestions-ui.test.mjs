@@ -43,8 +43,12 @@ test('Admin suggestions have no manual trigger button', async () => {
     assert.match(html, /aria-expanded="false"/);
     assert.match(html, /grid-rows-\[0fr\]/);
     assert.doesNotMatch(html, /class="truncate">Finalize time for the group/);
-    assert.match(html, /Lock in the best time slots and notify everyone\./);
-    assert.match(html, /Drag on the grid to choose another time/);
+    // 3 bước: chọn khung → đã chọn → chốt
+    assert.match(html, /Pick time slots/);
+    assert.match(html, /Tick a suggestion or drag on the grid\. Up to 10 slots\./);
+    assert.match(html, /Selected \(0\)/);
+    assert.match(html, />Drag on grid</);
+    assert.match(html, /Quick pick top 3/);
     assert.match(html, /aria-label="Ranked times"/);
     assert.doesNotMatch(html, />Pick</);
     assert.match(html, /<button[^>]*aria-pressed="false"/);
