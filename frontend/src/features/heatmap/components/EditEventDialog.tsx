@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 
+import { isDayEvent } from '@/features/dayMode/granularity'
 import { EventForm, toEventFields, toFormValues } from '@/features/events'
 import {
   Button,
@@ -43,6 +44,7 @@ export function EditEventDialog({ event, disabled = false, onSave }: EditEventDi
           {open && (
             <EventForm
               initialValues={toFormValues(event)}
+              byDay={isDayEvent(event)}
               submitLabel={t('edit.saveChanges')}
               submitting={saving}
               error={error}

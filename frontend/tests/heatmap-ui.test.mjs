@@ -269,6 +269,8 @@ test('participant details show a hint without an active cell, so the column does
 
     assert.match(html, /id="availability-details"/);
     assert.match(html, /Time slot details/);
+    assert.match(html, /grid-rows-\[1fr\]/);
+    assert.match(html, /duration-400/);
   } finally {
     await server.close();
   }
@@ -304,6 +306,7 @@ test('participant details summarize the share, list both groups and cap long lis
     assert.match(html, /Participant 40/);
     assert.match(html, /aria-label="Close details"/);
     assert.match(html, /aria-label="Must include"/);
+    assert.match(html, /grid-rows-\[0fr\].*grid-rows-\[1fr\]/);
   } finally {
     await server.close();
   }

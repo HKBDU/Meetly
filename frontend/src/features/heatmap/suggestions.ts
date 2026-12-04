@@ -1,7 +1,7 @@
 import { minutesToTime, timeToMinutes } from '@/lib/date-time';
-import { SLOT_MINUTES } from '@/shared/constants';
-import type { EventDetail, HeatmapCellData } from '@/shared/types';
-import { DEFAULT_MEETING_DURATION } from './constants';
+import { EventType, SLOT_MINUTES } from '@/shared/constants';
+import type { EventDetail, FinalSchedule, HeatmapCellData } from '@/shared/types';
+import { DEFAULT_MEETING_DURATION, MAX_FINAL_SLOTS } from './constants';
 import type { SuggestedSlot, SuggestionParams } from './types';
 
 export function getSuggestionParams(
@@ -117,20 +117,38 @@ interface RankOptions {
   /** Những người bắt buộc phải rảnh trọn khung */
   mustInclude?: readonly string[];
   limit?: number;
+  /** Loại bỏ các ứng viên giao với những khung đã chọn trước */
+  exclude?: readonly FinalSchedule[];
 }
 
 /**
  * Top các khung giờ tốt nhất để chốt, không chồng nhau trong cùng một ngày.
  * Xếp theo số người rảnh suốt cả cuộc họp, rồi tổng mật độ (ít người phải đến muộn/về sớm),
- * rồi khung sớm hơn. Khác `findBestSlots`: luôn trả về khung gần nhất kể cả khi không ai rảnh đủ.
+ * rồi khung sớm hơn. Dừng khi không còn khung có người rảnh.
  */
-export function rankBestTimes(event: EventDetail, { duration, mustInclude = [], limit = 5 }: RankOptions): RankedTime[] {
+export function rankBestTimes(
+  event: EventDetail,
+  { duration, mustInclude = [], limit = 5, exclude = [] }: RankOptions,
+): RankedTime[] {
   const cellsNeeded = Math.max(1, Math.ceil(duration / SLOT_MINUTES));
   const required = mustInclude.map((name) => name.toLowerCase());
   const everyone = event.participants.map((person) => person.username);
+  const dailyStart = event.dailyStartTime ? timeToMinutes(event.dailyStartTime) : Number.NEGATIVE_INFINITY;
+  const dailyEnd = event.dailyEndTime ? timeToMinutes(event.dailyEndTime) : Number.POSITIVE_INFINITY;
+
+  const isAllowedColumn = (cell: HeatmapCellData) => {
+    if (event.eventType === EventType.Dates && Array.isArray(event.availableDates)) {
+      return cell.dayOfWeek === null && cell.specificDate !== null && event.availableDates.includes(cell.specificDate);
+    }
+    if (event.eventType === EventType.Weekdays && Array.isArray(event.availableWeekdays)) {
+      return cell.specificDate === null && cell.dayOfWeek !== null && event.availableWeekdays.includes(cell.dayOfWeek);
+    }
+    return true;
+  };
 
   const columns = new Map<string, HeatmapCellData[]>();
   for (const cell of event.heatmapGrid) {
+    if (!isAllowedColumn(cell)) continue;
     const key = columnKey(cell);
     const column = columns.get(key);
     if (column) column.push(cell);
@@ -152,16 +170,35 @@ export function rankBestTimes(event: EventDetail, { duration, mustInclude = [], 
     for (let index = 0; index + cellsNeeded <= cells.length; index++) {
       const span = cells.slice(index, index + cellsNeeded);
       if (!isContiguous(span)) continue;
+      const start = timeToMinutes(span[0].startTime);
+      const end = start + cellsNeeded * SLOT_MINUTES;
+      if (
+        !Number.isFinite(start) ||
+        start % SLOT_MINUTES !== 0 ||
+        end % SLOT_MINUTES !== 0 ||
+        start < dailyStart ||
+        end > dailyEnd
+      ) {
+        continue;
+      }
+      const overlapsExcluded = exclude.some(
+        (slot) =>
+          (slot.specificDate ?? null) === (span[0].specificDate ?? null) &&
+          (slot.dayOfWeek ?? null) === (span[0].dayOfWeek ?? null) &&
+          start < timeToMinutes(slot.endTime) &&
+          timeToMinutes(slot.startTime) < end,
+      );
+      if (overlapsExcluded) continue;
+
       let available = new Set(span[0].participants);
       for (const cell of span.slice(1)) available = new Set(cell.participants.filter((name) => available.has(name)));
       const lower = new Set([...available].map((name) => name.toLowerCase()));
       if (!required.every((name) => lower.has(name))) continue;
-      const start = timeToMinutes(span[0].startTime);
       candidates.push({
         column: key,
         first: span[0],
         start,
-        end: start + cellsNeeded * SLOT_MINUTES,
+        end,
         available: [...available],
         density: span.reduce((total, cell) => total + cell.count, 0),
       });
@@ -196,6 +233,31 @@ export function rankBestTimes(event: EventDetail, { duration, mustInclude = [], 
       available: everyone.filter((name) => availableSet.has(name)),
       missing: everyone.filter((name) => !availableSet.has(name)),
     };
+  });
+}
+
+export interface MultiSuggestionOptions {
+  /** Số buổi muốn gợi ý thêm (sẽ bị giới hạn bởi `MAX_FINAL_SLOTS - existing.length`) */
+  count: number;
+  duration: number;
+  mustInclude?: readonly string[];
+  existing?: readonly FinalSchedule[];
+}
+
+/**
+ * Gợi ý tối đa N khung giờ tốt nhất không chồng nhau với danh sách đã chọn và giữa các kết quả với nhau.
+ */
+export function suggestMultipleSlots(
+  event: EventDetail,
+  { count, duration, mustInclude = [], existing = [] }: MultiSuggestionOptions,
+): RankedTime[] {
+  const remaining = Math.max(0, MAX_FINAL_SLOTS - existing.length);
+  if (!Number.isInteger(count) || count < 1 || remaining === 0) return [];
+  return rankBestTimes(event, {
+    duration,
+    mustInclude,
+    limit: Math.min(count, remaining),
+    exclude: existing,
   });
 }
 

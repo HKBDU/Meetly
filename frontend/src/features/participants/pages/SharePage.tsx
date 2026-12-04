@@ -10,6 +10,7 @@ import { Button } from '@/shared/components/ui/button'
 import { canNativeShare, eventShareUrl, inviteMessage, nativeShare } from '@/shared/lib/share'
 import type { EventDetail } from '@/shared/types'
 import { trackEvent } from '@/lib/analytics'
+import { isDayEvent } from '@/features/dayMode/granularity'
 import { useEventOutlet } from './eventOutlet'
 
 function describeEventDays(event: EventDetail): string {
@@ -38,7 +39,8 @@ export function SharePage() {
         <p className="mt-5 text-sm text-muted-foreground">{t('share.ready')}</p>
         <h1 className="mt-1 text-4xl font-semibold tracking-[-0.03em] text-balance sm:text-5xl">{event.title}</h1>
         <p className="mt-3 text-sm text-muted-foreground tabular-nums">
-          {describeEventDays(event)} · {event.dailyStartTime} – {event.dailyEndTime}
+          {describeEventDays(event)} ·{' '}
+          {isDayEvent(event) ? t('dayMode.allDaySummary') : `${event.dailyStartTime} – ${event.dailyEndTime}`}
         </p>
       </div>
 

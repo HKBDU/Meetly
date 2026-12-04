@@ -15,7 +15,7 @@ import {
 import type { ScheduleGrid } from '@/features/participants/hooks/useScheduleGrid'
 import { useParticipantStore } from '@/features/participants/store'
 
-const ERROR_MESSAGE: Record<GoogleBusyErrorKind | 'permission' | 'popup', MessageKey> = {
+export const ERROR_MESSAGE: Record<GoogleBusyErrorKind | 'permission' | 'popup', MessageKey> = {
   permission: 'import.error.permission',
   popup: 'import.error.popup',
   unauthorized: 'import.error.unauthorized',
@@ -26,7 +26,7 @@ const ERROR_MESSAGE: Record<GoogleBusyErrorKind | 'permission' | 'popup', Messag
 }
 
 /** Thông báo khi xin quyền thất bại; `null` = người dùng tự đóng cửa sổ, không cần báo */
-function tokenErrorMessage(error: unknown): MessageKey | null {
+export function tokenErrorMessage(error: unknown): MessageKey | null {
   if (!(error instanceof GoogleAuthError)) return ERROR_MESSAGE.permission
   switch (error.kind) {
     case 'popup_closed':

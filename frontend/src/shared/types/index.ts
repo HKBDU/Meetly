@@ -21,6 +21,17 @@ export interface HeatmapCellData {
   count: number
 }
 
+/** Người tham gia chọn khung giờ (`hours`) hay chỉ chọn cả ngày (`days`). Chỉ đặt được lúc tạo event */
+export type EventGranularity = 'hours' | 'days'
+
+/** Một ngày trong heatmap của event theo ngày */
+export interface DayHeatmapCell {
+  /** "YYYY-MM-DD" */
+  date: string
+  participants: string[]
+  count: number
+}
+
 export interface FinalSchedule {
   specificDate: string | null
   dayOfWeek: DayOfWeek | null
@@ -39,6 +50,22 @@ export interface FinalSlot {
   endTime: string | null
 }
 
+export type FinalizeMode = 'series' | 'backup'
+
+export interface FinalSlotInput {
+  startDate: string | null
+  endDate: string | null
+  dayOfWeek: DayOfWeek | null
+  startTime: string | null
+  endTime: string | null
+}
+
+export interface FinalizeRequest {
+  mode: FinalizeMode
+  slots: FinalSlotInput[]
+  meetingUrl: string | null
+}
+
 export interface EventDetail {
   title: string
   shortCode: string
@@ -54,6 +81,10 @@ export interface EventDetail {
   revision: number
   participants: Participant[]
   heatmapGrid: HeatmapCellData[]
+  /** BE bản cũ chưa có trường này: coi như `hours` */
+  granularity?: EventGranularity
+  /** Mỗi ngày của event một ô; mảng rỗng với event theo giờ */
+  dayHeatmap?: DayHeatmapCell[]
   finalSlots?: FinalSlot[]
   finalSchedule?: FinalSchedule | null
   meetingUrl: string | null

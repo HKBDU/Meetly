@@ -8,23 +8,32 @@ import { formatUtcOffset } from '@/shared/grid/viewer-grid'
 import { celebrateWithSnow } from '@/shared/lib/celebrate'
 import { t } from '@/shared/i18n'
 import { useChristmas } from '@/shared/lib/season'
-import type { FinalSchedule } from '@/shared/types'
-import { isValidSchedule, normalizeSelection } from '../selection'
-import { getFinalSlots, toTimedSchedule } from '../finalSlots'
+import type { FinalSchedule, FinalizeMode } from '@/shared/types'
+import { MAX_FINAL_SLOTS } from '../constants'
+import {
+  getSlotValidationMessage,
+  isSameSlot,
+  normalizeSelection,
+  runFinalizeSubmission,
+  validateSelectedSlots,
+  validateSlotAddition,
+} from '../selection'
+import { rankedKey, suggestMultipleSlots, type RankedTime } from '../suggestions'
 import {
   HeatmapPendingAction,
   HeatmapSelectionMode,
   type HeatmapWorkspaceProps,
   type SelectedCell,
+  type SelectedFinalSlot,
+  type SlotValidationError,
+  type SuggestSlotsStatus,
 } from '../types'
-import { rankedKey, type RankedTime } from '../suggestions'
 import { AvailabilityDetails } from './AvailabilityDetails'
 import { BestTimesPanel } from './BestTimesPanel'
 import { FinalizeDialog } from './FinalizeDialog'
 import { FinalizedScheduleSummary } from './FinalizedScheduleSummary'
 import { Heatmap } from './Heatmap'
 import type { HeatmapCellHandlers } from './HeatmapCell'
-import { ScheduleControls } from './ScheduleControls'
 
 const DETAILS_HIDE_DELAY_MS = 100
 
@@ -48,21 +57,52 @@ export function HeatmapWorkspace({
   const christmas = useChristmas().active
   const pinned = useRef(false)
   const [mode, setMode] = useState<HeatmapSelectionMode>(HeatmapSelectionMode.View)
-  const [selected, setSelected] = useState<FinalSchedule | null>(null)
+  const [draftRange, setDraftRange] = useState<FinalSchedule | null>(null)
+  const [selectedSlots, setSelectedSlots] = useState<SelectedFinalSlot[]>([])
+  const [finalizeMode, setFinalizeMode] = useState<FinalizeMode>('series')
+  const [mainSlotId, setMainSlotId] = useState<string | null>(null)
+  const [slotError, setSlotError] = useState<SlotValidationError | null>(null)
+  const [suggestStatus, setSuggestStatus] = useState<SuggestSlotsStatus | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const anchor = useRef<SelectedCell | null>(null)
   const keyboardAnchor = useRef<SelectedCell | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const busy = useRef(false)
   const active = useRef(true)
+  const slotSeq = useRef(0)
 
   const selectingFinal = mode === HeatmapSelectionMode.SelectFinal
+  const activeMainSlotId = selectedSlots.some((slot) => slot.id === mainSlotId)
+    ? mainSlotId
+    : (selectedSlots[0]?.id ?? null)
   const interactive = canEdit && pending === null && !dialogOpen
   // Handler đọc giá trị mới nhất qua ref nên tham chiếu `handlers` không đổi giữa các lần render
-  const selectingRef = useRef(selectingFinal)
+  const selectingRef = useRef(selectingFinal && interactive)
   useEffect(() => {
-    selectingRef.current = selectingFinal
-  }, [selectingFinal])
+    selectingRef.current = selectingFinal && interactive
+  }, [selectingFinal, interactive])
+
+  const [prevCanEdit, setPrevCanEdit] = useState(canEdit)
+  if (prevCanEdit !== canEdit) {
+    setPrevCanEdit(canEdit)
+    if (!canEdit) {
+      setDialogOpen(false)
+      setDraftRange(null)
+      setSelectedSlots([])
+      setFinalizeMode('series')
+      setSlotError(null)
+      setSuggestStatus(null)
+      setMode(HeatmapSelectionMode.View)
+    }
+  }
+
+  // Sự kiện vừa bị chốt hoặc mất quyền chỉnh: bỏ anchor đang kéo
+  useEffect(() => {
+    if (!canEdit) {
+      anchor.current = null
+      keyboardAnchor.current = null
+    }
+  }, [canEdit])
 
   const cancelHide = () => {
     if (hideTimer.current) clearTimeout(hideTimer.current)
@@ -82,26 +122,32 @@ export function HeatmapWorkspace({
     const stopDragging = () => {
       anchor.current = null
     }
+    const cancelMidDrag = () => {
+      if (anchor.current) {
+        anchor.current = null
+        setDraftRange(null)
+      }
+    }
     window.addEventListener('pointerup', stopDragging)
-    window.addEventListener('pointercancel', stopDragging)
-    window.addEventListener('blur', stopDragging)
+    window.addEventListener('pointercancel', cancelMidDrag)
+    window.addEventListener('blur', cancelMidDrag)
     return () => {
       active.current = false
       if (hideTimer.current) clearTimeout(hideTimer.current)
       window.removeEventListener('pointerup', stopDragging)
-      window.removeEventListener('pointercancel', stopDragging)
-      window.removeEventListener('blur', stopDragging)
+      window.removeEventListener('pointercancel', cancelMidDrag)
+      window.removeEventListener('blur', cancelMidDrag)
     }
   }, [])
 
   const handlers = useMemo<HeatmapCellHandlers>(
     () => ({
-      inspect: (point, _names, _count, mode = 'hover') => {
+      inspect: (point, _names, _count, inspectMode = 'hover') => {
         // Đã bấm ghim một ô thì rê chuột qua ô khác (VD trên đường tới thanh cuộn) không được thay mất ô đó
-        if (mode === 'hover' && pinned.current) return
+        if (inspectMode === 'hover' && pinned.current) return
         if (hideTimer.current) clearTimeout(hideTimer.current)
         hideTimer.current = null
-        pinned.current = mode === 'pin'
+        pinned.current = inspectMode === 'pin'
         setInspected((current) => (current?.point === point ? current : { point }))
       },
       inspectEnd: () => {
@@ -115,27 +161,39 @@ export function HeatmapWorkspace({
       start: (cell) => {
         if (!selectingRef.current) return
         anchor.current = cell
-        setSelected(normalizeSelection(cell, cell))
+        setSlotError(null)
+        setDraftRange(normalizeSelection(cell, cell))
       },
       extend: (cell) => {
         if (!selectingRef.current || !anchor.current) return
         const range = normalizeSelection(anchor.current, cell)
-        if (range) setSelected(range)
+        if (range) setDraftRange(range)
       },
       keyboardSelect: (cell, extendRange = false) => {
         if (!selectingRef.current) return
         if (!extendRange || !keyboardAnchor.current) keyboardAnchor.current = cell
         const range = normalizeSelection(keyboardAnchor.current, cell)
-        if (range) setSelected(range)
+        if (range) {
+          setSlotError(null)
+          setDraftRange(range)
+        }
       },
     }),
     [],
   )
 
+  function revealSlot(slot: Pick<FinalSchedule, 'specificDate' | 'dayOfWeek' | 'startTime'>) {
+    setReveal((current) => ({
+      key: columnKey(slot),
+      startTime: slot.startTime,
+      requestId: (current?.requestId ?? 0) + 1,
+    }))
+  }
+
   function highlight(slot: RankedTime | null) {
     setHighlighted(slot)
     // Lật lưới tới trang chứa khung đang xem
-    if (slot) setReveal((current) => ({ key: columnKey(slot), startTime: slot.startTime, requestId: (current?.requestId ?? 0) + 1 }))
+    if (slot) revealSlot(slot)
   }
 
   // Tra tên người rảnh theo ô, cùng khoá với `Heatmap`
@@ -164,47 +222,147 @@ export function HeatmapWorkspace({
       : point.row.endTime,
   }
 
-  /** Chốt nhanh từ Best times: đặt sẵn khung rồi mở hộp xác nhận */
-  function pickBestTime(slot: RankedTime) {
-    setSelected({ specificDate: slot.specificDate, dayOfWeek: slot.dayOfWeek, startTime: slot.startTime, endTime: slot.endTime })
-    setDialogOpen(true)
+  function appendCandidate(candidate: FinalSchedule): boolean {
+    const error = validateSlotAddition(event, selectedSlots, candidate)
+    if (error) {
+      setSlotError(error)
+      toast.error(getSlotValidationMessage(error))
+      return false
+    }
+    const nextSlot: SelectedFinalSlot = { ...candidate, id: `slot-${++slotSeq.current}` }
+    setSelectedSlots((prev) => [...prev, nextSlot])
+    setSlotError(null)
+    setSuggestStatus(null)
+    return true
+  }
+
+  /** Kéo xong admin xem lại giờ trong hộp "Vùng đang chọn", bấm "Thêm khung" mới vào danh sách */
+  function addDraftSlot() {
+    if (!draftRange) return
+    if (appendCandidate(draftRange)) {
+      anchor.current = null
+      keyboardAnchor.current = null
+      setDraftRange(null)
+    }
+  }
+
+  function removeSelectedSlot(id: string) {
+    setSelectedSlots((prev) => prev.filter((slot) => slot.id !== id))
+    setSlotError(null)
+    setSuggestStatus(null)
+  }
+
+  function suggestSessions(count: number) {
+    const remaining = Math.max(0, MAX_FINAL_SLOTS - selectedSlots.length)
+    if (!Number.isInteger(count) || count < 1 || count > remaining) {
+      setSuggestStatus({ kind: 'invalidCount', requested: count, found: 0 })
+      return
+    }
+    const found = suggestMultipleSlots(event, {
+      count,
+      duration,
+      mustInclude,
+      existing: selectedSlots,
+    })
+    if (found.length === 0) {
+      setSuggestStatus({ kind: 'none', requested: count, found: 0 })
+      return
+    }
+    const additions: SelectedFinalSlot[] = found.map((slot) => ({
+      id: `slot-${++slotSeq.current}`,
+      specificDate: slot.specificDate,
+      dayOfWeek: slot.dayOfWeek,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    }))
+    setSelectedSlots((prev) => [...prev, ...additions])
+    setSlotError(null)
+    revealSlot(found[0])
+    setSuggestStatus({
+      kind: found.length < count ? 'partial' : 'added',
+      requested: count,
+      found: found.length,
+    })
+  }
+
+  /** Chọn hoặc bỏ chọn khung từ danh sách gợi ý để tích luỹ vào danh sách 1–10 khung */
+  function toggleBestTime(slot: RankedTime) {
+    const candidate: FinalSchedule = {
+      specificDate: slot.specificDate,
+      dayOfWeek: slot.dayOfWeek,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    }
+    const existing = selectedSlots.find((item) => isSameSlot(item, candidate))
+    if (existing) {
+      removeSelectedSlot(existing.id)
+      return
+    }
+    if (appendCandidate(candidate)) {
+      revealSlot(candidate)
+    }
+  }
+
+  function toggleGridSelect() {
+    if (selectingFinal) {
+      anchor.current = null
+      keyboardAnchor.current = null
+      setDraftRange(null)
+      setSlotError(null)
+      setMode(HeatmapSelectionMode.View)
+    } else {
+      setSlotError(null)
+      setMode(HeatmapSelectionMode.SelectFinal)
+    }
   }
 
   function cancelSelection() {
     anchor.current = null
     keyboardAnchor.current = null
-    setSelected(null)
+    setDraftRange(null)
+    setSelectedSlots([])
+    setMainSlotId(null)
+    setFinalizeMode('series')
+    setSlotError(null)
+    setSuggestStatus(null)
     setMode(HeatmapSelectionMode.View)
   }
 
   async function confirmSchedule() {
-    if (!canEdit || !selected || !dialogOpen || busy.current || !onFinalize) return
-    if (!isValidSchedule(event, selected)) {
-      toast.error(t('finalize.invalid'))
+    if (!canEdit || !dialogOpen || busy.current || !onFinalize) return
+    const orderedSlots =
+      finalizeMode === 'backup' && activeMainSlotId
+        ? [
+            ...selectedSlots.filter((slot) => slot.id === activeMainSlotId),
+            ...selectedSlots.filter((slot) => slot.id !== activeMainSlotId),
+          ]
+        : selectedSlots
+    const validation = validateSelectedSlots(event, orderedSlots)
+    if (validation) {
+      toast.error(getSlotValidationMessage(validation))
       return
     }
+
     busy.current = true
     onPendingChange(HeatmapPendingAction.Finalize)
     try {
       // Link cuộc họp gắn riêng qua nút Thêm/Sửa link (PUT /meeting-url), backend giữ nguyên khi chốt
-      const result = await onFinalize(selected)
-      if (!active.current) return
-      const slots = getFinalSlots(result)
-      const valid = slots.length > 0 && slots.every((slot) => {
-        const schedule = toTimedSchedule(slot)
-        return schedule !== null && isValidSchedule(event, schedule)
+      await runFinalizeSubmission({
+        event,
+        slots: orderedSlots,
+        mode: finalizeMode,
+        onFinalize,
+        isActive: () => active.current,
+        onSuccess: () => {
+          setDialogOpen(false)
+          cancelSelection()
+          toast.success(t(christmas ? 'finalize.successXmas' : 'finalize.success'))
+          celebrateWithSnow()
+        },
+        onError: (message) => {
+          toast.error(message)
+        },
       })
-      if (result.status !== 2 || !valid) {
-        throw new Error(t('finalize.badResponse'))
-      }
-      setDialogOpen(false)
-      cancelSelection()
-      toast.success(t(christmas ? 'finalize.successXmas' : 'finalize.success'))
-      celebrateWithSnow()
-    } catch (failure) {
-      if (active.current) {
-        toast.error(failure instanceof Error ? failure.message : t('api.finalize'))
-      }
     } finally {
       busy.current = false
       if (active.current) onPendingChange(null)
@@ -223,52 +381,46 @@ export function HeatmapWorkspace({
             highlightedKey={highlighted ? rankedKey(highlighted) : null}
             reveal={reveal}
             inspected={point}
-            selected={canEdit ? selected : null}
+            selectedSlots={canEdit ? selectedSlots : []}
+            draftSelected={canEdit && selectingFinal ? draftRange : null}
             selecting={interactive && selectingFinal}
             handlers={handlers}
           />
         </div>
         {/*
-          Cột phải dính theo khi cuộn và không cao quá màn hình: danh sách Best times dài thì tự cuộn bên trong,
-          nên khung chi tiết luôn nằm trong tầm nhìn khi rê chuột trên lưới. Trên mobile `contents`
-          trả hai khối về lưới ngoài để xếp Best times → heatmap → chi tiết.
+          Cột phải xếp dọc theo luồng trang (scroll theo page ngoài, không tách thành cột sticky cuộn riêng).
+          Trên mobile `contents` trả hai khối về lưới ngoài để xếp Chốt giờ → heatmap → chi tiết.
         */}
-        {/* Có Best times thì cột cao cố định bằng màn hình để hai khung chia chỗ và tự cuộn bên trong; chỉ có khung chi tiết thì cao theo nội dung */}
-        <div
-          className={`max-lg:contents lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5 ${
-            canEdit ? 'lg:h-[calc(100dvh-7rem)]' : 'lg:max-h-[calc(100dvh-7rem)]'
-          }`}
-        >
-          {/* Best times chừa khoảng 16rem cuối cột cho khung chi tiết (giờ, số người rảnh và vài tên) */}
+        <div className="max-lg:contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
           {canEdit && (
-            <div className="order-1 min-w-0 lg:flex lg:max-h-[calc(100dvh-23rem)] lg:min-h-0 lg:shrink-0 lg:flex-col">
+            <div className="order-1 min-w-0">
               <BestTimesPanel
+                event={event}
                 times={bestTimes}
                 participants={event.participants}
                 duration={duration}
                 mustInclude={mustInclude}
                 highlightedKey={highlighted ? rankedKey(highlighted) : null}
                 disabled={pending !== null || !onFinalize}
+                selectedSlots={selectedSlots}
+                selectingGrid={selectingFinal}
+                slotError={slotError}
+                suggestStatus={suggestStatus}
                 onDurationChange={onDurationChange}
                 onMustIncludeChange={onMustIncludeChange}
                 onHighlight={highlight}
-                onPick={pickBestTime}
-                onChooseManually={() => setMode(HeatmapSelectionMode.SelectFinal)}
-              />
-            </div>
-          )}
-          {/* Thiếu chỗ thì khung chi tiết co lại (danh sách tên cuộn bên trong), không ép Best times */}
-          <div className="order-3 min-w-0 space-y-5 lg:flex lg:min-h-0 lg:shrink lg:flex-col lg:gap-5 lg:space-y-0">
-            {canEdit && selectingFinal && (
-              <ScheduleControls
-                selected={selected}
-                selecting
-                disabled={pending !== null || !onFinalize}
-                onBegin={() => setMode(HeatmapSelectionMode.SelectFinal)}
+                onToggleSlot={toggleBestTime}
+                onToggleGridSelect={toggleGridSelect}
+                draft={selectingFinal ? draftRange : null}
+                onAddDraft={addDraftSlot}
+                onRemoveSlot={removeSelectedSlot}
+                onSuggest={suggestSessions}
                 onCancel={cancelSelection}
                 onConfirm={() => setDialogOpen(true)}
               />
-            )}
+            </div>
+          )}
+          <div className="order-3 min-w-0">
             <AvailabilityDetails
               details={details ?? null}
               participants={event.participants}
@@ -282,13 +434,15 @@ export function HeatmapWorkspace({
       </div>
       <FinalizeDialog
         open={dialogOpen && canEdit}
-        selected={selected}
-        timezone={event.timezone}
+        event={event}
+        slots={selectedSlots}
+        mode={finalizeMode}
+        mainSlotId={activeMainSlotId}
         pending={pending === HeatmapPendingAction.Finalize}
-        onClose={() => {
-          setDialogOpen(false)
-          if (!selectingFinal) setSelected(null)
-        }}
+        onModeChange={setFinalizeMode}
+        onSelectMainSlot={setMainSlotId}
+        onRemoveSlot={removeSelectedSlot}
+        onClose={() => setDialogOpen(false)}
         onConfirm={() => void confirmSchedule()}
       />
     </>

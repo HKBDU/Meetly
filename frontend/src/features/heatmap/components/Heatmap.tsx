@@ -24,7 +24,8 @@ export interface HeatmapProps {
   /** Đổi `requestId` để lật lưới tới trang chứa khung đang chọn */
   reveal?: { key: string; requestId: number; startTime?: string } | null
   inspected?: SelectedCell
-  selected: FinalSchedule | null
+  selectedSlots: readonly FinalSchedule[]
+  draftSelected?: FinalSchedule | null
   selecting: boolean
   /** Phải là tham chiếu ổn định (xem `HeatmapWorkspace`) để `HeatmapCell` memo được */
   handlers: HeatmapCellHandlers
@@ -60,7 +61,7 @@ function displayEdge(range: FinalSchedule | null, cell: ViewerCell, grid: Viewer
   return top && bottom ? 'single' : top ? 'top' : bottom ? 'bottom' : 'middle'
 }
 
-export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, selected, selecting, handlers }: HeatmapProps) {
+export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, selectedSlots, draftSelected = null, selecting, handlers }: HeatmapProps) {
   const t = useT()
   const { locale } = useLocale()
   const view = useTimeView()
@@ -139,15 +140,19 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
           const finalSlot = getFinalSlotAt(finalSlots, point)
           const finalDisplay = finalSlot && timedFinalSlots.get(finalSlot.id)
           const finalized = edge(finalDisplay?.schedule ?? null)
+          let selection: RangeEdge = null
+          let selectionOrder: number | undefined
+          for (let index = 0; index < selectedSlots.length && selection === null; index++) {
+            selection = edge(selectedSlots[index])
+            if (selection) selectionOrder = index + 1
+          }
+          const draftSelection = edge(draftSelected)
+          // Gợi ý chỉ khoanh nét đứt, không đánh số: trên lưới chỉ khung ĐÃ CHỌN mới có số, đỡ lẫn hai loại số
           let suggestion: RangeEdge = null
-          let suggestionRank: number | undefined
           let suggestionHighlighted = false
           for (let index = 0; index < bestTimes.length && suggestion === null; index++) {
             suggestion = edge(bestTimes[index])
-            if (suggestion) {
-              suggestionRank = index + 1
-              suggestionHighlighted = rankedKey(bestTimes[index]) === highlightedKey
-            }
+            if (suggestion) suggestionHighlighted = rankedKey(bestTimes[index]) === highlightedKey
           }
           return (
             <HeatmapCell
@@ -158,9 +163,10 @@ export function Heatmap({ event, bestTimes, highlightedKey, reveal, inspected, s
               names={namesByCell.get(key) ?? EMPTY}
               total={total}
               selecting={selecting}
-              selection={edge(selected)}
+              selection={selection}
+              selectionOrder={selectionOrder}
+              draftSelection={draftSelection}
               suggestion={suggestion}
-              suggestionRank={suggestionRank}
               suggestionHighlighted={suggestionHighlighted}
               finalized={finalized}
               finalizedEvent={finalized ? event : undefined}
