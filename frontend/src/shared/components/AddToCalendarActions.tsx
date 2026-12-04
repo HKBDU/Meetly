@@ -36,7 +36,7 @@ export function GoogleCalendarAction({ event, slot, source, label, compact = fal
       variant="default"
       className={cn(
         'group/calendar hover-shine max-w-full',
-        overview ? 'min-h-10 text-xs' : compact && 'min-w-fit flex-1',
+        overview ? 'h-8 shrink-0 text-xs' : compact && 'min-w-fit flex-1',
       )}
       asChild
     >
@@ -44,11 +44,12 @@ export function GoogleCalendarAction({ event, slot, source, label, compact = fal
         href={googleUrl}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={label ? `${text} · ${label}` : undefined}
+        aria-label={label ? `${text} · ${label}` : compact ? text : undefined}
         onClick={() => trackEvent('add_to_google_calendar', { source })}
       >
         <CalendarPlus aria-hidden="true" />
-        {source === 'heatmap' && compact ? t('calendar.googleShort') : text}
+        {/* Chỗ hẹp (popover, từng dòng lịch đã chốt) chỉ ghi "Google Calendar"; tên đầy đủ ở aria-label */}
+        {compact ? t('calendar.googleShort') : text}
         <ArrowUpRight
           className={cn(
             'opacity-70',
@@ -78,7 +79,7 @@ export function CalendarDownloadAction({ event, source, multiple = false, compac
       className={cn(
         'group/calendar hover-shine border-foreground/20 hover:border-foreground/35',
         subtleShine,
-        source === 'overview' && 'min-h-10 text-xs',
+        source === 'overview' && 'h-8 bg-card text-xs',
       )}
       asChild
     >
