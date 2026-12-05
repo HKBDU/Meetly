@@ -2,9 +2,10 @@ import { useEffect, useState, type CSSProperties } from 'react'
 
 import { cn } from '@/lib/utils'
 import { onCelebrate } from '@/shared/lib/celebrate'
+import { flakeStyle, makeFlakes, seeded, swayStyle } from './seasonParticles'
 
 /*
- * Trang trí mùa Giáng sinh. Chỉ render khi `useChristmas().active`; mọi thứ ở đây là trang trí
+ * Trang trí mùa Giáng sinh. Chỉ render khi `useSeason().active === 'christmas'`; mọi thứ ở đây là trang trí
  * (aria-hidden, không bắt chuột). Màu lấy từ token --festive / --snow-* trong global.css.
  */
 
@@ -76,52 +77,9 @@ function SnowflakeSymbol() {
   )
 }
 
-/** Số giả ngẫu nhiên cố định theo chỉ số: tuyết giống nhau mỗi lần render, không nháy khi re-render */
-function seeded(index: number, salt: number) {
-  const x = Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453
-  return x - Math.floor(x)
-}
-
-type Flake = { left: number; size: number; fall: number; delay: number; sway: number; swayTime: number; opacity: number; blur: number }
-
-function makeFlakes(count: number, salt: number, size: [number, number], fall: [number, number]): Flake[] {
-  return Array.from({ length: count }, (_, index) => {
-    const depth = seeded(index, salt + 2) // 0 = xa (nhỏ, chậm, mờ), 1 = gần (to, nhanh, rõ)
-    return {
-      left: seeded(index, salt + 1) * 100,
-      size: size[0] + depth * (size[1] - size[0]),
-      fall: fall[1] - depth * (fall[1] - fall[0]),
-      delay: -seeded(index, salt + 3) * fall[1],
-      sway: 12 + seeded(index, salt + 4) * 28,
-      swayTime: 3 + seeded(index, salt + 5) * 3,
-      opacity: 0.45 + depth * 0.5,
-      blur: depth < 0.3 ? 1 : 0,
-    }
-  })
-}
-
 // Hạt tuyết tròn mềm làm nền, vài bông tinh thể lớn rơi chậm làm điểm nhấn
 const DOTS = makeFlakes(42, 10, [3, 8], [9, 20])
 const CRYSTALS = makeFlakes(9, 40, [16, 30], [16, 26])
-
-function flakeStyle(flake: Flake): CSSProperties {
-  return {
-    left: `${flake.left}%`,
-    opacity: flake.opacity,
-    animationDuration: `${flake.fall}s`,
-    animationDelay: `${flake.delay}s`,
-  }
-}
-
-function swayStyle(flake: Flake): CSSProperties {
-  return {
-    width: flake.size,
-    height: flake.size,
-    animationDuration: `${flake.swayTime}s, ${flake.fall * 1.5}s`,
-    filter: flake.blur ? `blur(${flake.blur}px)` : undefined,
-    '--sway': `${flake.sway}px`,
-  } as CSSProperties
-}
 
 /**
  * Tuyết rơi phủ cả màn hình, nằm sau nội dung (sau card, chữ, header). Mỗi bông có lớp ngoài rơi thẳng và lớp trong đung đưa
@@ -208,7 +166,7 @@ const BURST_CRYSTALS = Array.from({ length: 10 }, (_, index) => ({
 }))
 const BURST_MS = 4200
 
-/** Lớp tuyết một lần (gọi bằng `celebrateWithSnow`), mount ở layout gốc khi theme Giáng sinh bật; tự gỡ sau vài giây */
+/** Lớp tuyết một lần (gọi bằng `celebrate`), mount ở layout gốc khi theme Giáng sinh bật; tự gỡ sau vài giây */
 export function SnowBurst() {
   const [run, setRun] = useState(0)
 

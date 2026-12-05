@@ -1,13 +1,14 @@
-import { House, Languages, LogOut, Moon, Snowflake, Sun } from 'lucide-react'
+import { Flower2, House, Languages, LogOut, Moon, Snowflake, Sun } from 'lucide-react'
 import { Link, useMatch, useNavigate } from 'react-router-dom'
 
 import { useParticipantStore } from '@/features/participants/store'
 import { cn } from '@/lib/utils'
 import { ChristmasLights, SantaHat } from '@/shared/components/Christmas'
 import { MaintenanceBanner } from '@/shared/components/MaintenanceBanner'
+import { LuckyEnvelopeButton, MaiSprig, TetLanterns } from '@/shared/components/Tet'
 import { Button } from '@/shared/components/ui'
 import { useLocale, useT } from '@/shared/i18n'
-import { useChristmas } from '@/shared/lib/season'
+import { useSeason } from '@/shared/lib/season'
 import { useTheme } from '@/shared/lib/theme'
 
 /** Header kính mờ dính trên cùng; trong trang event có nút về trang chủ và đổi người dùng */
@@ -18,7 +19,8 @@ export function AppHeader() {
   const inEvent = useMatch('/e/:shortCode/*')
   const { theme, toggle } = useTheme()
   const { locale, toggle: toggleLocale } = useLocale()
-  const christmas = useChristmas()
+  const { season, active: activeSeason, toggle: toggleSeason } = useSeason()
+  const seasonOn = activeSeason !== null
   const t = useT()
 
   return (
@@ -28,7 +30,8 @@ export function AppHeader() {
         <Link to="/" className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
           <span className="relative shrink-0">
             <img src="/meetly-logo.png" alt="" aria-hidden="true" className="h-7 w-8 object-contain" />
-            {christmas.active && <SantaHat className="absolute -top-2.5 -right-2.5 w-6 rotate-[20deg]" />}
+            {activeSeason === 'christmas' && <SantaHat className="absolute -top-2.5 -right-2.5 w-6 rotate-[20deg]" />}
+            {activeSeason === 'tet' && <MaiSprig className="absolute -top-3 -right-4 w-8 rotate-[8deg]" />}
           </span>
           Meetly
         </Link>
@@ -49,21 +52,22 @@ export function AppHeader() {
               </Button>
             </>
           )}
-          {christmas.available && (
+          {activeSeason === 'tet' && <LuckyEnvelopeButton />}
+          {season && (
             <Button
               variant="ghost"
               size="sm"
               className={cn(
                 'gap-1 rounded-full px-2.5 has-[>svg]:px-2.5',
-                christmas.active ? 'bg-festive-soft text-festive hover:bg-festive-soft hover:text-festive' : 'text-muted-foreground',
+                seasonOn ? 'bg-festive-soft text-festive hover:bg-festive-soft hover:text-festive' : 'text-muted-foreground',
               )}
-              onClick={christmas.toggle}
-              aria-pressed={christmas.active}
-              aria-label={t(christmas.active ? 'season.turnOff' : 'season.turnOn')}
-              title={t(christmas.active ? 'season.turnOff' : 'season.turnOn')}
+              onClick={toggleSeason}
+              aria-pressed={seasonOn}
+              aria-label={t(seasonOn ? `season.${season}.turnOff` as const : `season.${season}.turnOn` as const)}
+              title={t(seasonOn ? `season.${season}.turnOff` as const : `season.${season}.turnOn` as const)}
             >
-              <Snowflake aria-hidden="true" />
-              <span className="hidden text-xs font-medium sm:inline">{t('season.label')}</span>
+              {season === 'tet' ? <Flower2 aria-hidden="true" /> : <Snowflake aria-hidden="true" />}
+              <span className="hidden text-xs font-medium sm:inline">{t(`season.${season}.label` as const)}</span>
             </Button>
           )}
           <Button
@@ -88,7 +92,8 @@ export function AppHeader() {
           </Button>
         </div>
       </div>
-      {christmas.active && <ChristmasLights />}
+      {activeSeason === 'christmas' && <ChristmasLights />}
+      {activeSeason === 'tet' && <TetLanterns />}
     </header>
   )
 }

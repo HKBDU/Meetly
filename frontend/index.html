@@ -16,18 +16,25 @@
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         } catch (e) {}
       })()
-      // Theme Giáng sinh: khớp khung ngày và cách đọc trong src/shared/lib/season.ts
+      // Theme theo mùa: khớp khung ngày, khoá lưu và cách đọc trong src/shared/lib/season.ts
       ;(function () {
         try {
           var now = new Date()
-          var season = new URLSearchParams(location.search).get('season')
-          var on =
-            season === 'christmas' ||
-            (season !== 'off' &&
-              now >= new Date(2026, 10, 30) &&
-              now < new Date(2026, 11, 26) &&
-              localStorage.getItem('meetly-season') !== 'off')
-          document.documentElement.classList.toggle('christmas', on)
+          var seasons = [
+            { name: 'christmas', start: new Date(2026, 10, 30), end: new Date(2026, 11, 26), key: 'meetly-season' },
+            { name: 'tet', start: new Date(2027, 0, 18), end: new Date(2027, 1, 21), key: 'meetly-season-tet' },
+          ]
+          var param = new URLSearchParams(location.search).get('season')
+          var current = null
+          for (var i = 0; i < seasons.length; i++) {
+            if (param === seasons[i].name) current = seasons[i]
+          }
+          var forced = current !== null
+          for (var j = 0; !current && j < seasons.length; j++) {
+            if (now >= seasons[j].start && now < seasons[j].end) current = seasons[j]
+          }
+          var on = current && param !== 'off' && (forced || localStorage.getItem(current.key) !== 'off')
+          if (on) document.documentElement.classList.add(current.name)
         } catch (e) {}
       })()
     </script>

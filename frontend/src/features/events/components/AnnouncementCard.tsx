@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 import { useT, type MessageKey } from '@/shared/i18n'
 import { SantaHat } from '@/shared/components/Christmas'
 import { Button } from '@/shared/components/ui/button'
-import { useChristmas } from '@/shared/lib/season'
+import { MaiBlossom, MaiSprig } from '@/shared/components/Tet'
+import { useSeason } from '@/shared/lib/season'
 
 /** Ba icon ở phần đầu thẻ: lệch góc và lệch nhịp để trông tự nhiên */
 const FEATURE_ICONS = [
@@ -69,7 +70,9 @@ export function AnnouncementCard() {
   const t = useT()
   const [open, setOpen] = useState(false)
   const live = Boolean(env.extensionStoreUrl)
-  const christmas = useChristmas().active
+  const season = useSeason().active
+  const christmas = season === 'christmas'
+  const festive = season !== null
 
   useEffect(() => {
     if (wasDismissed()) return
@@ -111,6 +114,7 @@ export function AnnouncementCard() {
     >
       {/* Mùa Giáng sinh: cả thẻ đội mũ Noel nghiêng ở góc trái (nằm ngoài lớp overflow-hidden nên không bị cắt) */}
       {christmas && <SantaHat className="pointer-events-none absolute -top-11 -left-9 z-10 w-24 -rotate-[24deg] -scale-x-100 drop-shadow-md" />}
+      {season === 'tet' && <MaiSprig className="absolute -top-9 -left-8 z-10 w-24 -rotate-[14deg] -scale-x-100 drop-shadow-md" />}
       <div className="announce-pill relative overflow-hidden rounded-2xl shadow-lift">
         {/* Nền xanh loang: đậm ở đỉnh, tan dần vào thân thẻ */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: GLOW }} />
@@ -120,8 +124,8 @@ export function AnnouncementCard() {
         />
 
         {/* Phần đầu trang trí: icon các tính năng */}
-        <div aria-hidden="true" className={cn('relative', christmas ? 'h-16' : 'h-14')}>
-          <div className={cn('absolute inset-x-0 bottom-0 flex items-center justify-center gap-2', christmas ? 'top-3' : 'top-0')}>
+        <div aria-hidden="true" className={cn('relative', festive ? 'h-16' : 'h-14')}>
+          <div className={cn('absolute inset-x-0 bottom-0 flex items-center justify-center gap-2', festive ? 'top-3' : 'top-0')}>
             {FEATURE_ICONS.map(({ icon: Icon, tilt, delay, big }) => (
               <span
                 key={tilt}
@@ -132,6 +136,9 @@ export function AnnouncementCard() {
                 )}
               >
                 <Icon className={big ? 'size-[18px]' : 'size-3.5'} strokeWidth={2} />
+                {season === 'tet' && (
+                  <MaiBlossom className={cn('absolute', big ? '-top-2 -right-2 size-4' : '-top-1.5 -right-1.5 size-3')} />
+                )}
                 {christmas && (
                   <SantaHat
                     className={cn(

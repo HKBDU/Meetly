@@ -140,6 +140,37 @@
   --ring: #15803d;
 }
 
+/*
+ * Theme Tết: chỉ có hiệu lực khi <html> có class `tet`. Nền kem ấm, điểm nhấn đỏ son và vàng kim cho trang trí.
+ * Giữ nguyên nút chính màu xanh: lưới chọn giờ tô ô/ngày rảnh bằng --primary, đổi sang đỏ sẽ dễ đọc nhầm là bận.
+ * Màu hoa mai, đèn lồng (--mai-*, --lantern*) đặt ở :root để hình vẽ Tết dùng được cả khi xem trước.
+ */
+:root {
+  --mai-petal: #fbbf24;
+  --mai-light: #fde68a;
+  --mai-edge: #f59e0b;
+  --mai-stamen: #b45309;
+  --mai-center: #ea580c;
+  --lantern: #dc2626;
+  --lantern-rib: #991b1b;
+}
+:root.tet {
+  --festive: #c81e1e;
+  --festive-soft: #fdeceb;
+  --festive-gold: #d39b0a;
+  --festive-wire: rgb(120 53 15 / 0.4);
+}
+:root.tet:not(.dark) {
+  --background: #fdf8ef;
+}
+:root.tet.dark {
+  --festive: #f87171;
+  --festive-soft: #3b0d12;
+  --festive-gold: #f5c451;
+  --festive-wire: rgb(214 211 209 / 0.4);
+  --lantern: #e23636;
+}
+
 /* Nền tối: quầng sáng emerald đậm hơn chút để vẫn thấy được */
 .dark .app-event-background {
   background:
@@ -572,4 +603,79 @@
 @media (prefers-reduced-motion: reduce) {
   .snowfall, .snow-burst { display: none; }
   .xmas-bulb, .xmas-halo, .xmas-star, .xmas-sway { animation: none !important; }
+}
+
+/* ---------- Theme Tết ---------- */
+
+/* Quầng sáng đỏ son bên trái, vàng kim bên phải thay cho quầng emerald */
+.tet .app-event-background {
+  background:
+    radial-gradient(40rem 22rem at 18% -6rem, color-mix(in oklab, var(--festive) 9%, transparent), transparent 70%),
+    radial-gradient(40rem 22rem at 82% -6rem, color-mix(in oklab, var(--festive-gold) 13%, transparent), transparent 70%),
+    var(--background);
+}
+.tet.dark .app-event-background {
+  background:
+    radial-gradient(40rem 22rem at 18% -6rem, color-mix(in oklab, var(--festive) 15%, transparent), transparent 70%),
+    radial-gradient(40rem 22rem at 82% -6rem, color-mix(in oklab, var(--festive-gold) 12%, transparent), transparent 70%),
+    var(--background);
+}
+.tet .announce-pill { --brand: var(--festive-gold); }
+.tet .launch-badge { background: var(--festive); color: #fff; }
+.tet .hero-emphasis { color: var(--festive); }
+
+/* Đèn lồng đung đưa quanh móc treo, quầng vàng phía sau sáng lên rồi lắng xuống */
+@keyframes tet-swing {
+  0%, 100% { rotate: -6deg; }
+  50% { rotate: 6deg; }
+}
+.tet-swing { animation: tet-swing 3.4s ease-in-out infinite; }
+.tet-glow {
+  background: radial-gradient(circle, color-mix(in oklab, var(--festive-gold) 60%, transparent), transparent 65%);
+  animation: xmas-halo 2.6s ease-in-out infinite;
+}
+
+/* Chậu mai, bánh chưng lắc nhẹ quanh chân đế */
+.tet-sway {
+  transform-origin: 50% 95%;
+  animation: xmas-sway 3.6s ease-in-out infinite;
+}
+
+/* Bông mai cạnh chữ nhấn ở tiêu đề: nở nhẹ và tỏa sáng */
+@keyframes tet-bloom {
+  0%, 100% { scale: 1; filter: drop-shadow(0 0 2px var(--festive-gold)); }
+  50% { scale: 1.1; filter: drop-shadow(0 0 8px var(--festive-gold)); }
+}
+.tet-bloom { animation: tet-bloom 2.4s ease-in-out infinite; }
+
+/* Bao lì xì trên header lắc khi rê chuột */
+@keyframes tet-wiggle {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: -12deg; }
+  75% { rotate: 12deg; }
+}
+.tet-envelope:hover svg { animation: tet-wiggle 0.5s ease-in-out; }
+
+/* Hoa mai rơi: dùng chung snow-fall/snow-sway, thêm xoay lộn */
+.mai-tumble {
+  animation-name: snow-sway, snow-spin;
+  animation-timing-function: ease-in-out, linear;
+  animation-direction: alternate, normal;
+}
+/* Pháo giấy lật 3D khi rơi */
+@keyframes tet-flip {
+  to { transform: rotateX(360deg) rotateZ(240deg); }
+}
+.tet-confetti {
+  animation-name: snow-sway, tet-flip;
+  animation-timing-function: ease-in-out, linear;
+  animation-direction: alternate, normal;
+}
+@media (max-width: 640px) {
+  .mai-petals > :nth-child(n + 16), .mai-blooms > :nth-child(n + 5) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .petalfall, .tet-burst { display: none; }
+  .tet-swing, .tet-glow, .tet-sway, .tet-bloom, .mai-tumble, .tet-envelope:hover svg { animation: none !important; }
 }

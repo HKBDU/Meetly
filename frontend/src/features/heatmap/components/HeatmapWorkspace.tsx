@@ -5,9 +5,9 @@ import { formatDate } from '@/lib/date-time'
 import { columnKey, formatDay } from '@/shared/grid/model'
 import { useTimeView } from '@/shared/grid/time-view'
 import { formatUtcOffset } from '@/shared/grid/viewer-grid'
-import { celebrateWithSnow } from '@/shared/lib/celebrate'
+import { celebrate } from '@/shared/lib/celebrate'
 import { t } from '@/shared/i18n'
-import { useChristmas } from '@/shared/lib/season'
+import { finalizeSuccessKey, useSeason } from '@/shared/lib/season'
 import type { FinalSchedule, FinalizeMode } from '@/shared/types'
 import { MAX_FINAL_SLOTS } from '../constants'
 import {
@@ -54,7 +54,7 @@ export function HeatmapWorkspace({
   // Chỉ nhớ ô đang xem; ai rảnh ở ô đó thì tra từ lưới hiện tại lúc render (tránh giữ danh sách cũ khi realtime đổi)
   const [inspected, setInspected] = useState<{ point: SelectedCell } | null>(null)
   const view = useTimeView()
-  const christmas = useChristmas().active
+  const season = useSeason().active
   const pinned = useRef(false)
   const [mode, setMode] = useState<HeatmapSelectionMode>(HeatmapSelectionMode.View)
   const [draftRange, setDraftRange] = useState<FinalSchedule | null>(null)
@@ -356,8 +356,8 @@ export function HeatmapWorkspace({
         onSuccess: () => {
           setDialogOpen(false)
           cancelSelection()
-          toast.success(t(christmas ? 'finalize.successXmas' : 'finalize.success'))
-          celebrateWithSnow()
+          toast.success(t(finalizeSuccessKey(season)))
+          celebrate()
         },
         onError: (message) => {
           toast.error(message)
