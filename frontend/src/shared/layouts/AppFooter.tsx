@@ -6,7 +6,7 @@ import { env } from "@/lib/env"
 import { isGoogleConfigured } from "@/lib/google"
 import { CONTACT_EMAIL } from "@/shared/constants"
 import { useT } from "@/shared/i18n"
-import { useChristmas } from "@/shared/lib/season"
+import { useSeason } from "@/shared/lib/season"
 import { DiscordIcon, GithubIcon, LinkedinIcon, RedditIcon, XIcon } from "@/shared/layouts/SocialIcons"
 
 const GITHUB_URL = "https://github.com/HKBDU/Meetly"
@@ -35,7 +35,7 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
 export function AppFooter() {
   const t = useT()
   const year = new Date().getFullYear()
-  const christmas = useChristmas().active
+  const season = useSeason().active
 
   return (
     <footer className="border-t bg-card/40">
@@ -148,11 +148,11 @@ export function AppFooter() {
         <div className="mt-12 flex flex-col gap-4 border-t pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>
             {t("footer.rights", { year })}
-            {christmas && <span className="ml-2 font-medium text-festive">· {t("season.greeting")}</span>}
+            {season && <span className="ml-2 font-medium text-festive">· {t(`season.${season}.greeting` as const)}</span>}
           </p>
           <div className="flex items-center gap-5">
             <p className="flex items-center gap-1">
-              {t("footer.madeWith")} <Heart className={christmas ? "size-3 fill-current text-festive" : "size-3 fill-current text-brand"} aria-hidden="true" /> {t("footer.by")}{" "}
+              {t("footer.madeWith")} <Heart className={season ? "size-3 fill-current text-festive" : "size-3 fill-current text-brand"} aria-hidden="true" /> {t("footer.by")}{" "}
               <a href="https://github.com/HKBDU" target="_blank" rel="noreferrer" className="font-medium text-foreground hover:underline hover:underline-offset-2">
                 @hkbdu
               </a>
