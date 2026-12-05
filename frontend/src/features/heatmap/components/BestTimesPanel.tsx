@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { Badge, Button } from '@/shared/components/ui'
 import { describeRange, useTimeView } from '@/shared/grid/time-view'
 import { useT, type Translate } from '@/shared/i18n'
-import { useChristmas } from '@/shared/lib/season'
+import { useSeason } from '@/shared/lib/season'
 import type { EventDetail, FinalSchedule, Participant } from '@/shared/types'
 import { DURATION_OPTIONS, MAX_FINAL_SLOTS } from '../constants'
 import { getSlotAvailability, isSameSlot } from '../selection'
@@ -246,7 +246,7 @@ export function BestTimesPanel({
 }: BestTimesPanelProps) {
   const t = useT()
   const view = useTimeView()
-  const christmas = useChristmas().active
+  const festive = useSeason().active !== null
   const panelId = useId()
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [showAllPeople, setShowAllPeople] = useState(false)
@@ -462,10 +462,10 @@ export function BestTimesPanel({
                               <span
                                 className={cn(
                                   'inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-semibold',
-                                  christmas ? 'bg-festive-gold/20 text-amber-800 dark:text-amber-300' : 'bg-brand-soft text-brand',
+                                  festive ? 'bg-festive-gold/20 text-amber-800 dark:text-amber-300' : 'bg-brand-soft text-brand',
                                 )}
                               >
-                                {christmas && <Star className="size-2.5 fill-current" aria-hidden="true" />}
+                                {festive && <Star className="size-2.5 fill-current" aria-hidden="true" />}
                                 {t('best.top')}
                               </span>
                             )}

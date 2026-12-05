@@ -5,7 +5,8 @@ import { formatHourLabel } from '@/lib/date-time'
 import { WEEKDAYS } from '@/shared/constants'
 import { CapFigure, SnowCap } from '@/shared/components/Christmas'
 import { useT } from '@/shared/i18n'
-import { useChristmas } from '@/shared/lib/season'
+import { BanhChung, ChieuMat, MaiPot } from '@/shared/components/Tet'
+import { useSeason } from '@/shared/lib/season'
 import { DemoCursor } from './DemoCursor'
 import { useDemoPlaying, useFrameLoop, useReducedMotion } from './demoPlayback'
 
@@ -91,7 +92,7 @@ interface Box {
  */
 export function LiveHeatmapDemo() {
   const t = useT()
-  const christmas = useChristmas().active
+  const season = useSeason().active
   const rootRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const cellRefs = useRef<(HTMLSpanElement | null)[]>([])
@@ -166,7 +167,14 @@ export function LiveHeatmapDemo() {
   return (
     <div ref={rootRef} aria-hidden="true" className="relative mx-auto mt-16 w-full max-w-2xl select-none">
       <div className="relative rounded-2xl border bg-card p-5 shadow-lift sm:p-6">
-        {christmas && (
+        {season === 'tet' && (
+          <>
+            <ChieuMat className="-left-px -top-[10px] z-10 w-[calc(100%+2px)]" />
+            <MaiPot className="left-6 -top-[94px] z-20 w-[5.5rem] [animation-delay:-1.4s]" />
+            <BanhChung className="left-[6.6rem] -top-[42px] z-20 w-12" />
+          </>
+        )}
+        {season === 'christmas' && (
           <>
             <SnowCap className="z-10" />
             <CapFigure src="/christmas/tree.png" className="left-10 -top-[72px] z-20 w-20 [animation-delay:-1.6s]" />

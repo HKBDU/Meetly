@@ -1,12 +1,13 @@
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Gift, PartyPopper, Sparkles, type LucideIcon } from 'lucide-react'
+import { Fish, Flower2, Gift, PartyPopper, Sparkles, type LucideIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { formatHourLabel, timeToMinutes } from '@/lib/date-time'
 import { SLOT_MINUTES } from '@/shared/constants'
 import { SnowCap } from '@/shared/components/Christmas'
+import { MaiSprig } from '@/shared/components/Tet'
 import { ColumnPager } from '@/shared/components/ColumnPager'
-import { useChristmas } from '@/shared/lib/season'
+import { useSeason } from '@/shared/lib/season'
 import { useT } from '@/shared/i18n'
 import { TimeViewLabel } from './EventTimeView'
 import { useTimeView } from './time-view'
@@ -63,6 +64,12 @@ const HOLIDAY_ICONS: Record<HolidayKind, LucideIcon> = {
   christmas: Gift,
   newYearsEve: PartyPopper,
   newYear: Sparkles,
+  // Cá chép: lễ tiễn Ông Công Ông Táo về trời
+  kitchenGods: Fish,
+  lunarNewYearsEve: PartyPopper,
+  tet1: Flower2,
+  tet2: Flower2,
+  tet3: Flower2,
 }
 
 interface TimeGridProps {
@@ -84,7 +91,7 @@ interface TimeGridProps {
  */
 export function TimeGrid({ columns, rows, renderCell, caption, pagerLabel, revealColumn, hideStaticZone, className }: TimeGridProps) {
   const t = useT()
-  const christmas = useChristmas().active
+  const season = useSeason().active
   const view = useTimeView()
   const projected = view?.projected
   const displayColumns = projected?.columns ?? columns
@@ -116,9 +123,10 @@ export function TimeGrid({ columns, rows, renderCell, caption, pagerLabel, revea
     <div ref={containerRef} className={cn('min-w-0', className)}>
       <TimeViewLabel hideStaticZone={hideStaticZone} />
       <ColumnPager page={currentPage} pageCount={pageCount} onPageChange={setPage} label={pagerLabel} />
-      {/* Khung bọc riêng để lớp tuyết đọng (theme Giáng sinh) nhô ra ngoài viền mà không bị overflow cắt */}
+      {/* Khung bọc riêng để lớp tuyết đọng / cành mai (theme theo mùa) nhô ra ngoài viền mà không bị overflow cắt */}
       <div className="relative mx-auto w-full" style={compact ? { maxWidth: COMPACT_MAX_WIDTH } : undefined}>
-      {christmas && <SnowCap className="-top-[9px] -left-[3px] z-10 h-6 w-[calc(100%+6px)] drop-shadow-[0_1px_1.5px_rgb(30_41_59/0.22)] dark:drop-shadow-none" />}
+      {season === 'tet' && <MaiSprig className="absolute -top-5 -right-3 z-10 w-14 -scale-x-100 rotate-[-6deg]" />}
+      {season === 'christmas' && <SnowCap className="-top-[9px] -left-[3px] z-10 h-6 w-[calc(100%+6px)] drop-shadow-[0_1px_1.5px_rgb(30_41_59/0.22)] dark:drop-shadow-none" />}
       <div className="w-full overflow-hidden border border-grid-line bg-card">
         <table className="w-full table-fixed border-collapse select-none">
           <caption className="sr-only">{caption}</caption>

@@ -8,8 +8,8 @@ import { EventStatus } from '@/shared/constants'
 import { finalizeEvent } from '@/shared/api/events'
 import { patchEventCache } from '@/shared/hooks'
 import { useT } from '@/shared/i18n'
-import { celebrateWithSnow } from '@/shared/lib/celebrate'
-import { useChristmas } from '@/shared/lib/season'
+import { celebrate } from '@/shared/lib/celebrate'
+import { finalizeSuccessKey, useSeason } from '@/shared/lib/season'
 import type { DayHeatmapCell, EventDetail } from '@/shared/types'
 import { AvailabilityDetails } from '@/features/heatmap/components/AvailabilityDetails'
 import { FinalizedScheduleSummary } from '@/features/heatmap/components/FinalizedScheduleSummary'
@@ -38,7 +38,7 @@ function summarize(ranges: readonly DayRange[], cells: readonly DayHeatmapCell[]
 export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; canEdit: boolean }) {
   const t = useT()
   const queryClient = useQueryClient()
-  const christmas = useChristmas().active
+  const season = useSeason().active
   // Dựng ô theo ngày của event: admin vừa thêm ngày thì ngày đó hiện ngay (0 người) trước khi heatmap mới tải về
   const cells = useMemo(() => {
     const byDate = new Map((event.dayHeatmap ?? []).map((cell) => [cell.date, cell]))
@@ -167,8 +167,8 @@ export function DayHeatmapWorkspace({ event, canEdit }: { event: EventDetail; ca
       if (!active.current) return
       setConfirming(null)
       cancelSelection()
-      toast.success(t(christmas ? 'finalize.successXmas' : 'finalize.success'))
-      celebrateWithSnow()
+      toast.success(t(finalizeSuccessKey(season)))
+      celebrate()
     } catch (failure) {
       if (active.current) toast.error(failure instanceof Error ? failure.message : t('api.finalize'))
     } finally {

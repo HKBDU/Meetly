@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils'
 import { useT, type MessageKey } from '@/shared/i18n'
 import { parseEventCode } from '@/shared/lib/share'
 import { Button } from '@/shared/components/ui/button'
-import { useChristmas } from '@/shared/lib/season'
+import { MaiBlossom, TetCountdown } from '@/shared/components/Tet'
+import { useSeason } from '@/shared/lib/season'
 import { FieldError, FieldLabel } from '@/shared/components/ui/field'
 import { AnnouncementCard } from '../components/AnnouncementCard'
 import { GoogleFlowDemo } from '../components/home/GoogleFlowDemo'
@@ -210,7 +211,7 @@ function GoogleTeaser() {
 export function HomePage() {
   const t = useT()
   const navigate = useNavigate()
-  const christmas = useChristmas().active
+  const season = useSeason().active
   const [code, setCode] = useState('')
   // Lưu cờ thay vì câu lỗi để đổi ngôn ngữ thì câu lỗi đổi theo
   const [error, setError] = useState(false)
@@ -230,11 +231,17 @@ export function HomePage() {
       <section className="text-center">
         {/* Thông báo sắp ra mắt ngay đầu trang; bấm để cuộn tới phần giới thiệu bên dưới */}
         <LaunchBar />
+        {season === 'tet' && (
+          <div className="mt-3">
+            <TetCountdown />
+          </div>
+        )}
         <h1 className="mx-auto mt-6 max-w-3xl text-5xl leading-[1.05] font-semibold tracking-[-0.035em] text-balance sm:text-6xl lg:text-7xl">
           {t('home.titleBefore')}{' '}
           <span className="hero-emphasis relative font-serif font-normal tracking-normal italic">
             {t('home.titleEmphasis')}
-            {christmas && (
+            {season === 'tet' && <MaiBlossom className="tet-bloom absolute -top-2 -right-7 size-7" />}
+            {season === 'christmas' && (
               <svg viewBox="0 0 24 24" aria-hidden="true" className="xmas-star absolute -top-1 -right-6 size-6 text-festive-gold">
                 <path d="M12 1l2.6 7.4L22 11l-7.4 2.6L12 21l-2.6-7.4L2 11l7.4-2.6z" fill="currentColor" />
               </svg>

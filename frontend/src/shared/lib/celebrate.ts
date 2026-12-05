@@ -1,10 +1,11 @@
 const listeners = new Set<() => void>()
 
 /**
- * Một đợt tuyết rơi ngắn phủ màn hình, dùng cho khoảnh khắc vui (VD vừa chốt lịch). Chỉ có tác dụng khi
- * `SnowBurst` đang được mount, tức là theme Giáng sinh đang bật; gọi lúc khác thì không làm gì.
+ * Một đợt hiệu ứng ngắn phủ màn hình cho khoảnh khắc vui (VD vừa chốt lịch): tuyết mùa Giáng sinh, pháo giấy
+ * và hoa mai mùa Tết. Chỉ có tác dụng khi lớp hiệu ứng của mùa đang được mount (theme mùa đang bật);
+ * gọi lúc khác thì không làm gì.
  */
-export function celebrateWithSnow() {
+export function celebrate() {
   listeners.forEach((listener) => listener())
 }
 
