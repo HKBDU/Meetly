@@ -13,7 +13,7 @@ interface PublicStats {
 
 /**
  * Gọi bằng `fetch` thường, không qua axios: trang chủ không được bật màn bảo trì chỉ vì
- * dải số liệu này lỗi (VD server Render đang ngủ). Lỗi thì ẩn dải đi là xong.
+ * dải số liệu này lỗi (VD server Render đang ngủ). Lỗi thì trả `null` để `StatsStrip` gọi lại sau.
  */
 async function loadStats(signal: AbortSignal): Promise<PublicStats | null> {
   try {
@@ -32,40 +32,91 @@ const ITEMS: { key: keyof PublicStats; label: MessageKey; icon: LucideIcon }[] =
   { key: 'hours', label: 'home.statHours', icon: Clock },
 ]
 
-/** Số đếm chạy từ 0 lên giá trị thật khi dải số liệu hiện ra */
-function CountUp({ value, run }: { value: number; run: boolean }) {
-  const { locale } = useLocale()
-  const reducedMotion = useReducedMotion()
-  const [shown, setShown] = useState(0)
+/** Số chữ số lúc đang nhảy, gần với độ lớn thật để thẻ không co giãn khi có số */
+const SCRAMBLE_DIGITS: Record<keyof PublicStats, number> = { events: 3, participants: 3, hours: 4 }
+const SCRAMBLE_MS = 70
+/** Các số lần lượt dừng từ trái sang phải */
+const SETTLE_STAGGER_MS = 280
+/** Render free ngủ khi vắng khách: gọi lại vài lần trong lúc server thức dậy (~1 phút) */
+const RETRY_MS = 8000
+const MAX_ATTEMPTS = 8
 
-  useEffect(() => {
-    if (!run || reducedMotion) return
-    let frame = 0
-    const started = performance.now()
-    const duration = 1200
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - started) / duration)
-      // Chậm dần về cuối cho cảm giác "dừng" tự nhiên
-      setShown(Math.round(value * (1 - Math.pow(1 - progress, 3))))
-      if (progress < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [run, value, reducedMotion])
-
-  return <>{new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US').format(reducedMotion ? value : shown)}</>
+function randomWithDigits(digits: number) {
+  const min = 10 ** (digits - 1)
+  return min + Math.floor(Math.random() * (10 ** digits - min))
 }
 
-/** Dải số liệu thật của Meetly trên trang chủ; chỉ hiện khi đã có số và có ít nhất một event */
+/** Đợi `ms`, dừng sớm khi bị huỷ */
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = window.setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => {
+      window.clearTimeout(timer)
+      resolve()
+    })
+  })
+}
+
+/**
+ * Một con số trong dải: chưa có số thật thì nhảy ngẫu nhiên (màu nhạt); có số và `reveal` thì dừng ở số thật
+ * sau `delay`. Lỗi hẳn thì hiện "—". Bật "giảm chuyển động" thì không nhảy, hiện "—" tới khi có số.
+ */
+function StatNumber({ value, digits, reveal, delay, failed }: {
+  value: number | null
+  digits: number
+  reveal: boolean
+  delay: number
+  failed: boolean
+}) {
+  const { locale } = useLocale()
+  const reducedMotion = useReducedMotion()
+  const [scrambled, setScrambled] = useState(() => randomWithDigits(digits))
+  const [settled, setSettled] = useState(false)
+  const format = (number: number) => new Intl.NumberFormat(locale === 'vi' ? 'vi-VN' : 'en-US').format(number)
+
+  useEffect(() => {
+    if (settled || failed || reducedMotion) return
+    const timer = window.setInterval(() => setScrambled(randomWithDigits(digits)), SCRAMBLE_MS)
+    return () => window.clearInterval(timer)
+  }, [settled, failed, reducedMotion, digits])
+
+  useEffect(() => {
+    if (!reveal || value === null || settled) return
+    const timer = window.setTimeout(() => setSettled(true), delay)
+    return () => window.clearTimeout(timer)
+  }, [reveal, value, settled, delay])
+
+  if (value !== null && (settled || reducedMotion)) {
+    return <span className="inline-block duration-300 animate-in fade-in zoom-in-90 motion-reduce:animate-none">{format(value)}</span>
+  }
+  if (failed || reducedMotion) return <span className="text-muted-foreground">—</span>
+  return <span className="text-foreground/35">{format(scrambled)}</span>
+}
+
+/**
+ * Dải số liệu thật của Meetly trên trang chủ. Luôn hiện: lúc chưa có số (đang tải, server đang thức dậy) thì
+ * các số nhảy ngẫu nhiên; có số và dải đã vào màn hình thì lần lượt dừng ở số thật.
+ */
 export function StatsStrip() {
   const t = useT()
   const ref = useRef<HTMLDListElement>(null)
   const [stats, setStats] = useState<PublicStats | null>(null)
+  const [failed, setFailed] = useState(false)
   const [inView, setInView] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
-    void loadStats(controller.signal).then(setStats)
+    void (async () => {
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS && !controller.signal.aborted; attempt++) {
+        const result = await loadStats(controller.signal)
+        if (result) {
+          setStats(result)
+          return
+        }
+        if (attempt < MAX_ATTEMPTS) await wait(RETRY_MS, controller.signal)
+      }
+      if (!controller.signal.aborted) setFailed(true)
+    })()
     return () => controller.abort()
   }, [])
 
@@ -79,22 +130,32 @@ export function StatsStrip() {
     })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [stats])
+  }, [])
 
-  if (!stats || stats.events === 0) return null
+  const loading = !stats && !failed
 
   return (
     <dl
       ref={ref}
-      className="mt-16 grid grid-cols-3 divide-x rounded-2xl border bg-card/60 py-5 text-center shadow-soft backdrop-blur duration-700 animate-in fade-in"
+      aria-busy={loading}
+      className="mt-16 grid grid-cols-3 divide-x rounded-2xl border bg-card/60 py-5 text-center shadow-soft backdrop-blur"
     >
-      {ITEMS.map(({ key, label, icon: Icon }) => (
+      {ITEMS.map(({ key, label, icon: Icon }, index) => (
         <div key={key} className="flex flex-col items-center gap-1 px-2">
           <Icon className="size-4 text-brand" aria-hidden="true" />
           {/* dt phải đứng trước dd trong HTML; `order-last` đưa nhãn xuống dưới con số */}
           <dt className="order-last text-xs text-muted-foreground sm:text-sm">{t(label)}</dt>
           <dd className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
-            <CountUp value={stats[key]} run={inView} />
+            {loading && <span className="sr-only">{t('common.loading')}</span>}
+            <span aria-hidden={loading}>
+              <StatNumber
+                value={stats ? stats[key] : null}
+                digits={SCRAMBLE_DIGITS[key]}
+                reveal={inView}
+                delay={index * SETTLE_STAGGER_MS}
+                failed={failed}
+              />
+            </span>
           </dd>
         </div>
       ))}
