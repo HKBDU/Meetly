@@ -1216,3 +1216,30 @@ Vượt giới hạn trả `429` (envelope `ApiResponse`, có header `Retry-Afte
 | `POST /events` | 10 / 10 phút / IP |
 | `POST /events/{shortCode}/participants/access` | 10 / phút / IP + shortCode |
 | Ghi dữ liệu đã đăng nhập (lưu lịch, sửa, chốt) | 120 / phút / IP |
+| `POST /admin/auth/login` | 5 / 15 phút / IP |
+
+## IP bị chặn
+
+IP nằm trong danh sách chặn (admin chặn tay hoặc tự chặn ở chế độ Enforce) nhận `403` ở mọi endpoint, kể cả hub, trừ `/health`. Body vẫn là envelope `ApiResponse`, header `Cache-Control: no-store`. Chặn có thời hạn, hết hạn thì tự mở.
+
+## API quản trị `/api/v1/admin`
+
+Không dùng token sự kiện. Đăng nhập bằng mật khẩu quản trị để lấy token riêng (scheme `SiteAdmin`, audience `meetly-site-admin`), gửi qua `Authorization: Bearer <token>`. Token sự kiện gọi API admin nhận `401`, token admin gọi API sự kiện cũng bị từ chối. Mọi response có `Cache-Control: no-store`.
+
+| Method | Đường dẫn | Ghi chú |
+| :--- | :--- | :--- |
+| `POST` | `auth/login` | Body `{ "password" }` → `{ accessToken, expiresAt }`. `401` sai mật khẩu, `503` máy chủ chưa cài đặt. |
+| `GET` | `auth/me` | Kiểm tra token còn hạn. |
+| `GET` | `overview?hours=` | Tổng số request, biểu đồ, top endpoint, top IP, sự cố gần đây, số liệu sự kiện. `hours` ∈ 1, 6, 24, 72, 168, 336. |
+| `GET` | `routes?hours=` | Số request, lỗi, thời gian trung bình và lớn nhất theo endpoint. |
+| `GET` | `ips?hours=&q=` | Hoạt động theo IP; `q` tìm theo tiền tố IP. |
+| `GET` | `ips/{ip}` | Chi tiết một IP: 24 giờ gần nhất, sự cố, luật áp dụng. |
+| `POST` | `ips/{ip}/unblock` | Gỡ mọi luật chặn đang áp dụng cho IP. |
+| `GET` / `POST` | `ip-rules` | Liệt kê / thêm luật `{ value, kind: "block" \| "allow", reason?, minutes? }`. `value` là IP hoặc CIDR (IPv4 tối thiểu /16, IPv6 tối thiểu /32). Không cho chặn IP của chính người gọi (`422`). |
+| `DELETE` | `ip-rules/{id}` | Xoá luật. |
+| `GET` | `incidents?open=` | Danh sách sự cố, `open=true` chỉ lấy sự cố chưa xử lý. |
+| `POST` | `incidents/{id}/ack`, `incidents/ack-all` | Đánh dấu đã xử lý. |
+| `GET` / `PUT` | `settings` | Chế độ `Observe` / `Enforce`, ngưỡng phát hiện, thời gian chặn, tuỳ chọn Discord. Giá trị ngoài khoảng hợp lệ được kẹp lại. |
+| `POST` | `discord/test` | Gửi tin thử; `409` nếu chưa có webhook. |
+| `GET` | `events?q=&status=&page=&pageSize=` | Tìm sự kiện theo mã hoặc tên. |
+| `DELETE` | `events/{shortCode}` | Xoá vĩnh viễn sự kiện cùng người tham gia và lịch. |
