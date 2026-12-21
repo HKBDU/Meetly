@@ -45,12 +45,20 @@ public static class RateLimitingExtensions
 
             // Trần chung cho mọi request (gồm cả GET event công khai, chặn dò shortCode)
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                RateLimitPartition.GetFixedWindowLimiter(ClientIp(context), _ => new FixedWindowRateLimiterOptions
+            {
+                // Trang quản trị không dính trần chung: đang bị tấn công, cùng IP bị đếm đầy,
+                // thì admin vẫn phải xem được. Các endpoint admin đã yêu cầu đăng nhập; riêng
+                // login vẫn có AdminLoginPolicy (5 lần / 15 phút) nên không bị dò mật khẩu.
+                if (context.Request.Path.StartsWithSegments("/api/v1/admin", StringComparison.OrdinalIgnoreCase))
+                    return RateLimitPartition.GetNoLimiter("admin");
+
+                return RateLimitPartition.GetFixedWindowLimiter(ClientIp(context), _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = 300,
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0
-                }));
+                });
+            });
 
             options.AddPolicy(CreateEventPolicy, context =>
                 RateLimitPartition.GetFixedWindowLimiter(ClientIp(context), _ => new FixedWindowRateLimiterOptions
