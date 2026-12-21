@@ -8,7 +8,7 @@ import { Button } from '@/shared/components/ui'
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests, type NewIpRule } from '../api'
 import { IncidentList } from '../components/IncidentList'
-import { IpStatusBadge, Note, Section, Stat } from '../components/Bits'
+import { IpStatusBadge, Loading, Note, Section, Stat } from '../components/Bits'
 import { RuleDialog } from '../components/RuleDialog'
 import { TrafficChart } from '../components/TrafficChart'
 import { formatCount, formatDateTime, formatRelative } from '../format'
@@ -73,7 +73,7 @@ export function IpDetailPage() {
         </div>
       </div>
 
-      {detail.isPending && <Note>{t('common.loading')}</Note>}
+      {detail.isPending && <Loading />}
       {detail.error && <Note tone="error">{adminErrorMessage(detail.error)}</Note>}
 
       {data && (

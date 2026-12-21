@@ -4,10 +4,11 @@ import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { cn } from '@/lib/utils'
+import { MeetlyLoader } from '@/shared/components/MeetlyLoader'
 import { Button, Input, Label } from '@/shared/components/ui'
 import { useT, type MessageKey } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests, type SecuritySettings } from '../api'
-import { Note, Section } from '../components/Bits'
+import { Loading, Note, Section } from '../components/Bits'
 
 type NumberKey = {
   [K in keyof SecuritySettings]: SecuritySettings[K] extends number ? K : never
@@ -31,7 +32,7 @@ export function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t('admin.settings.title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t('admin.settings.subtitle')}</p>
       </div>
-      {settings.isPending && <Note>{t('common.loading')}</Note>}
+      {settings.isPending && <Loading />}
       {settings.error && <Note tone="error">{adminErrorMessage(settings.error)}</Note>}
       {settings.data && (
         // Lưu xong thì dựng lại form từ giá trị server đã chuẩn hoá
@@ -211,6 +212,7 @@ function SettingsForm({ initial, discordConfigured }: { initial: SecuritySetting
           {t('admin.settings.reset')}
         </Button>
         <Button type="submit" disabled={!dirty || save.isPending}>
+          {save.isPending && <MeetlyLoader size="xs" tone="current" decorative />}
           {save.isPending ? t('common.saving') : t('common.save')}
         </Button>
       </div>

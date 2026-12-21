@@ -7,7 +7,7 @@ import { useDebounce } from 'use-debounce'
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui'
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests, type AdminEvent } from '../api'
-import { Note, Table } from '../components/Bits'
+import { Loading, Note, Table } from '../components/Bits'
 import { ConfirmDialog } from '../components/RuleDialog'
 import { formatCount, formatDateTime, formatRelative } from '../format'
 
@@ -45,7 +45,7 @@ export function EventsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{t('admin.events.title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {events.data ? t('admin.events.subtitle', { count: events.data.total }) : t('common.loading')}
+          {events.data ? t('admin.events.subtitle', { count: events.data.total }) : '\u00a0'}
         </p>
       </div>
 
@@ -84,7 +84,7 @@ export function EventsPage() {
         </Select>
       </div>
 
-      {events.isPending && <Note>{t('common.loading')}</Note>}
+      {events.isPending && <Loading />}
       {events.error && <Note tone="error">{adminErrorMessage(events.error)}</Note>}
       {events.data &&
         (events.data.items.length === 0 ? (

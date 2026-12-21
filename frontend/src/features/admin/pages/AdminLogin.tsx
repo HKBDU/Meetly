@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { LockKeyhole } from 'lucide-react'
 
+import { MeetlyLoader } from '@/shared/components/MeetlyLoader'
 import { Button, Input, Label } from '@/shared/components/ui'
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminRequests } from '../api'
@@ -57,6 +58,7 @@ export function AdminLogin() {
         </div>
 
         <Button type="submit" size="lg" disabled={!password || login.isPending}>
+          {login.isPending && <MeetlyLoader size="xs" tone="current" decorative />}
           {login.isPending ? t('admin.login.pending') : t('admin.login.submit')}
         </Button>
       </form>
