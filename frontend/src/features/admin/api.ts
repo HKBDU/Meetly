@@ -122,6 +122,10 @@ export interface EventCounts {
 export interface Overview {
   mode: SecurityMode
   discordConfigured: boolean
+  /** Đa số request đến từ IP nội bộ: máy chủ đang thấy IP của proxy, chưa phải IP thật của người dùng */
+  proxySuspected: boolean
+  /** IP của admin đang xem, đúng như máy chủ thấy */
+  yourIp: string | null
   hours: number
   bucketMinutes: number
   totals: TrafficTotals

@@ -604,6 +604,9 @@ export const en = {
   'dayMode.draftHint': 'Days busy for 7 hours or more between 8 AM and 10 PM are marked busy. Check them, then tap Apply.',
 
   // Trang quản trị
+  'admin.overview.proxyTitle': 'The server is not seeing real visitor IPs.',
+  'admin.overview.proxyText': 'Most requests come from private proxy addresses, so per-IP limits treat everyone as one visitor. Set ForwardedHeaders__ClientIpHeader=CF-Connecting-IP on the server. Until then, private addresses are never blocked automatically.',
+  'admin.overview.yourIp': 'Your IP as the server sees it:',
   'admin.title': 'Admin',
   'admin.signOut': 'Sign out',
   'admin.switchLanguage': 'Switch language',

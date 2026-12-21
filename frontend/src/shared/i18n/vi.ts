@@ -602,6 +602,9 @@ export const vi: Record<RequiredKey, string> = {
   'dayMode.draftHint': 'Ngày bận từ 7 tiếng trở lên trong khung 8h–22h được đánh dấu Bận. Xem lại, chỉnh trên lịch rồi bấm Áp dụng.',
 
   // Trang quản trị
+  'admin.overview.proxyTitle': 'Máy chủ chưa thấy IP thật của người dùng.',
+  'admin.overview.proxyText': 'Phần lớn request đến từ địa chỉ nội bộ của proxy, nên giới hạn theo IP đang coi mọi người là một. Đặt biến ForwardedHeaders__ClientIpHeader=CF-Connecting-IP trên máy chủ. Trong lúc chờ, địa chỉ nội bộ không bao giờ bị tự chặn.',
+  'admin.overview.yourIp': 'IP của bạn theo máy chủ:',
   'admin.title': 'Quản trị',
   'admin.signOut': 'Đăng xuất',
   'admin.switchLanguage': 'Đổi ngôn ngữ',
