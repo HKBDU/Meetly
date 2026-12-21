@@ -99,8 +99,12 @@ public sealed class AdminController(IAdminService service, ISiteAdminAuth auth) 
 
     [HttpGet("events")]
     public async Task<IActionResult> Events([FromQuery] string? q = null, [FromQuery] string? status = null,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
-        Done(await service.EventsAsync(q, status, page, pageSize, ct));
+        [FromQuery] string? cursor = null, [FromQuery] string? dir = null, [FromQuery] int pageSize = 20, CancellationToken ct = default) =>
+        Done(await service.EventsAsync(q, status, cursor, dir, pageSize, ct));
+
+    [HttpPost("events/delete")]
+    public async Task<IActionResult> DeleteEvents([FromBody] DeleteEventsRequest request, CancellationToken ct = default) =>
+        Done(new { deleted = await service.DeleteEventsAsync(request?.Codes ?? [], ct) }, "Events deleted");
 
     [HttpDelete("events/{shortCode}")]
     public async Task<IActionResult> DeleteEvent(string shortCode, CancellationToken ct)

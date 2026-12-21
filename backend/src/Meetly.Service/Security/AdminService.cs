@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Meetly.Repository.Entity;
 using Meetly.Repository.Enum;
 using Meetly.Repository.Security;
@@ -45,7 +46,8 @@ public sealed record IpDetail(string Ip, string Status, IpSummary? Totals, List<
 public sealed record CreateIpRuleRequest(string Value, string Kind, string? Reason, int? Minutes);
 public sealed record AdminSettingsResponse(SecuritySettings Settings, bool DiscordConfigured);
 public sealed record AdminEventDto(string ShortCode, string Title, string Type, string Granularity, string Status, int Participants, DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt, string Url);
-public sealed record AdminEventsPage(List<AdminEventDto> Items, int Total, int Page, int PageSize);
+public sealed record AdminEventsPage(List<AdminEventDto> Items, int Total, string? NextCursor, string? PrevCursor, int PageSize);
+public sealed record DeleteEventsRequest(List<string>? Codes);
 
 public interface IAdminService
 {
@@ -63,8 +65,9 @@ public interface IAdminService
     Task<AdminSettingsResponse> SettingsAsync(CancellationToken cancellationToken);
     Task<AdminSettingsResponse> SaveSettingsAsync(SecuritySettings settings, CancellationToken cancellationToken);
     bool SendTestAlert();
-    Task<AdminEventsPage> EventsAsync(string? search, string? status, int page, int pageSize, CancellationToken cancellationToken);
+    Task<AdminEventsPage> EventsAsync(string? search, string? status, string? cursor, string? direction, int pageSize, CancellationToken cancellationToken);
     Task DeleteEventAsync(string shortCode, CancellationToken cancellationToken);
+    Task<int> DeleteEventsAsync(IReadOnlyCollection<string> shortCodes, CancellationToken cancellationToken);
 }
 
 public sealed class AdminService(
@@ -273,21 +276,43 @@ public sealed class AdminService(
         IncidentSeverity.Info,
         [new DiscordField("Mode", settingsStore.Current.Mode.ToString())]));
 
-    public async Task<AdminEventsPage> EventsAsync(string? search, string? status, int page, int pageSize, CancellationToken cancellationToken)
+    /// <summary>Số item mỗi trang cho phép người dùng chọn.</summary>
+    public static readonly int[] AllowedPageSizes = [10, 20, 50, 100];
+    public const int MaxBulkDelete = 200;
+
+    public async Task<AdminEventsPage> EventsAsync(string? search, string? status, string? cursor, string? direction, int pageSize, CancellationToken cancellationToken)
     {
         if (search is { Length: > 100 }) throw new AdminException(422, "Search is too long.");
-        EventStatus? filter = status?.ToLowerInvariant() switch
+        var filter = ParseStatus(status);
+        pageSize = AllowedPageSizes.Contains(pageSize) ? pageSize : 20;
+        var forward = !string.Equals(direction, "prev", StringComparison.OrdinalIgnoreCase);
+        var key = DecodeCursor(cursor);
+
+        // Lấy dư 1 dòng để biết còn trang nữa không
+        var fetched = await events.PageAsync(search, filter, key, forward, pageSize + 1, cancellationToken);
+        var total = await events.CountFilteredAsync(search, filter, cancellationToken);
+
+        List<AdminEventRow> rows;
+        string? nextCursor, prevCursor;
+        if (forward)
         {
-            null or "" or "all" => null,
-            "open" => EventStatus.Open,
-            "finalized" => EventStatus.Finalized,
-            "closed" => EventStatus.Closed,
-            _ => throw new AdminException(422, "Unknown status."),
-        };
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 5, 100);
-        var (rows, total) = await events.ListAsync(search, filter, (page - 1) * pageSize, pageSize, cancellationToken);
-        return new AdminEventsPage(rows.Select(row => new AdminEventDto(
+            var hasNext = fetched.Count > pageSize;
+            rows = fetched.Take(pageSize).ToList();
+            nextCursor = hasNext && rows.Count > 0 ? EncodeCursor(rows[^1]) : null;
+            // Có con trỏ nghĩa là đã đi từ một trang trước đó, nên chắc chắn có trang trước
+            prevCursor = key is not null && rows.Count > 0 ? EncodeCursor(rows[0]) : null;
+        }
+        else
+        {
+            // fetched đang tăng dần (các dòng mới hơn con trỏ); lấy trang gần con trỏ nhất rồi lật về giảm dần
+            var hasPrev = fetched.Count > pageSize;
+            rows = fetched.Take(pageSize).ToList();
+            rows.Reverse();
+            prevCursor = hasPrev && rows.Count > 0 ? EncodeCursor(rows[0]) : null;
+            nextCursor = rows.Count > 0 ? EncodeCursor(rows[^1]) : null;
+        }
+
+        var items = rows.Select(row => new AdminEventDto(
             row.ShortCode,
             row.Title,
             row.EventType == EventType.Weekdays ? "weekdays" : "dates",
@@ -296,14 +321,61 @@ public sealed class AdminService(
             row.Participants,
             row.CreatedAt,
             row.UpdatedAt,
-            appOptions.Value.EventUrl(row.ShortCode))).ToList(), total, page, pageSize);
+            appOptions.Value.EventUrl(row.ShortCode))).ToList();
+        return new AdminEventsPage(items, total, nextCursor, prevCursor, pageSize);
+    }
+
+    private static EventStatus? ParseStatus(string? status) => status?.ToLowerInvariant() switch
+    {
+        null or "" or "all" => null,
+        "open" => EventStatus.Open,
+        "finalized" => EventStatus.Finalized,
+        "closed" => EventStatus.Closed,
+        _ => throw new AdminException(422, "Unknown status."),
+    };
+
+    private static string EncodeCursor(AdminEventRow row)
+    {
+        var raw = Encoding.UTF8.GetBytes($"{row.CreatedAt.UtcTicks}:{row.Id}");
+        return Convert.ToBase64String(raw).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static EventKeyset? DecodeCursor(string? cursor)
+    {
+        if (string.IsNullOrWhiteSpace(cursor)) return null;
+        try
+        {
+            var s = cursor.Replace('-', '+').Replace('_', '/');
+            s = s.PadRight(s.Length + (4 - s.Length % 4) % 4, '=');
+            var text = Encoding.UTF8.GetString(Convert.FromBase64String(s));
+            var parts = text.Split(':', 2);
+            if (parts.Length != 2 || !long.TryParse(parts[0], out var ticks) || !Guid.TryParse(parts[1], out var id)) return null;
+            return new EventKeyset(new DateTimeOffset(ticks, TimeSpan.Zero), id);
+        }
+        catch
+        {
+            // Con trỏ hỏng: coi như về trang đầu thay vì lỗi
+            return null;
+        }
     }
 
     public async Task DeleteEventAsync(string shortCode, CancellationToken cancellationToken)
     {
         var code = shortCode?.Trim().ToUpperInvariant() ?? string.Empty;
         if (code.Length is 0 or > 6) throw new AdminException(422, "Invalid event code.");
-        if (!await events.DeleteAsync(code, cancellationToken)) throw new AdminException(404, "Event not found.");
+        if (await events.DeleteAsync([code], cancellationToken) == 0) throw new AdminException(404, "Event not found.");
+    }
+
+    public async Task<int> DeleteEventsAsync(IReadOnlyCollection<string> shortCodes, CancellationToken cancellationToken)
+    {
+        var codes = (shortCodes ?? [])
+            .Select(code => code?.Trim().ToUpperInvariant())
+            .Where(code => !string.IsNullOrEmpty(code) && code!.Length <= 6)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (codes.Count == 0) throw new AdminException(422, "No events selected.");
+        if (codes.Count > MaxBulkDelete) throw new AdminException(422, "Too many events at once.");
+        return await events.DeleteAsync(codes!, cancellationToken);
     }
 
     private string StatusOf(string ip) => blocklist.Check(ip) switch

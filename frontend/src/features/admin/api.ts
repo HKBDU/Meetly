@@ -186,9 +186,11 @@ export interface AdminEvent {
 export interface AdminEventsPage {
   items: AdminEvent[]
   total: number
-  page: number
+  nextCursor: string | null
+  prevCursor: string | null
   pageSize: number
 }
+export type EventDirection = 'next' | 'prev'
 
 export interface NewIpRule {
   value: string
@@ -225,10 +227,17 @@ export const adminRequests = {
   testDiscord: async () => {
     await adminApi.post('discord/test')
   },
-  events: (q: string, status: string, page: number) =>
-    get<AdminEventsPage>('events', { q: q || undefined, status: status === 'all' ? undefined : status, page, pageSize: 20 }),
-  deleteEvent: async (shortCode: string) => {
-    await adminApi.delete(`events/${encodeURIComponent(shortCode)}`)
+  events: (q: string, status: string, pageSize: number, cursor: string | null, dir: EventDirection) =>
+    get<AdminEventsPage>('events', {
+      q: q || undefined,
+      status: status === 'all' ? undefined : status,
+      pageSize,
+      cursor: cursor || undefined,
+      dir: cursor ? dir : undefined,
+    }),
+  deleteEvents: async (codes: string[]) => {
+    const { data } = await adminApi.post<{ value: { deleted: number } }>('events/delete', { codes })
+    return data.value.deleted
   },
 }
 
@@ -241,5 +250,6 @@ export const adminKeys = {
   rules: ['admin', 'rules'] as const,
   incidents: (open: boolean) => ['admin', 'incidents', open] as const,
   settings: ['admin', 'settings'] as const,
-  events: (q: string, status: string, page: number) => ['admin', 'events', q, status, page] as const,
+  events: (q: string, status: string, pageSize: number, cursor: string | null, dir: EventDirection) =>
+    ['admin', 'events', q, status, pageSize, cursor ?? 'first', dir] as const,
 }

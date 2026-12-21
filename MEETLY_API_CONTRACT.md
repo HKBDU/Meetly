@@ -1245,5 +1245,6 @@ Không dùng token sự kiện. Đăng nhập bằng mật khẩu quản trị �
 | `POST` | `incidents/{id}/ack`, `incidents/ack-all` | Đánh dấu đã xử lý. |
 | `GET` / `PUT` | `settings` | Chế độ `Observe` / `Enforce`, ngưỡng phát hiện, thời gian chặn, tuỳ chọn Discord. Giá trị ngoài khoảng hợp lệ được kẹp lại. |
 | `POST` | `discord/test` | Gửi tin thử; `409` nếu chưa có webhook. |
-| `GET` | `events?q=&status=&page=&pageSize=` | Tìm sự kiện theo mã hoặc tên. |
-| `DELETE` | `events/{shortCode}` | Xoá vĩnh viễn sự kiện cùng người tham gia và lịch. |
+| `GET` | `events?q=&status=&cursor=&dir=&pageSize=` | Danh sách sự kiện phân trang theo con trỏ (keyset trên `CreatedAt, Id`, mới nhất trước). `pageSize` ∈ 10, 20, 50, 100 (khác thì về 20). `cursor` lấy từ `nextCursor`/`prevCursor` của lần trước; `dir` = `next` (mặc định) hoặc `prev`. Trả `{ items, total, nextCursor, prevCursor, pageSize }`, cursor `null` nghĩa là không còn trang theo hướng đó. |
+| `DELETE` | `events/{shortCode}` | Xoá vĩnh viễn một sự kiện cùng người tham gia và lịch. |
+| `POST` | `events/delete` | Xoá hàng loạt. Body `{ codes: string[] }` (tối đa 200), trả `{ deleted }`. |
