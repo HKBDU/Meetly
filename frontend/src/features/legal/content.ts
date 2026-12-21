@@ -20,7 +20,7 @@ export interface LegalDocument {
 }
 
 /** Ngày cập nhật gần nhất, dạng YYYY-MM-DD */
-export const LAST_UPDATED = '2026-11-27'
+export const LAST_UPDATED = '2026-12-21'
 
 const privacyVi: LegalDocument = {
   title: 'Chính sách quyền riêng tư',
@@ -69,6 +69,7 @@ const privacyVi: LegalDocument = {
           'Vercel: lưu trữ và phân phối giao diện web.',
           'Render và nhà cung cấp cơ sở dữ liệu: chạy máy chủ và lưu dữ liệu sự kiện.',
           'Brevo: gửi email thông báo chốt lịch.',
+          'Discord: nhận cảnh báo bảo mật gửi cho người vận hành, chỉ gồm địa chỉ IP và hành vi bất thường, không gồm nội dung sự kiện.',
           'Google Analytics và Cloudflare Web Analytics: thống kê lượt truy cập và tốc độ tải trang.',
         ],
         'Các nhà cung cấp này có thể đặt máy chủ ở ngoài Việt Nam, nên dữ liệu của bạn có thể được xử lý ở nước ngoài.',
@@ -118,7 +119,7 @@ const privacyVi: LegalDocument = {
     {
       heading: 'Thời gian lưu trữ',
       body: [
-        'Dữ liệu sự kiện (gồm tên hiển thị, lịch rảnh và email đã đăng ký) được lưu cho đến khi có yêu cầu xoá. Dữ liệu thống kê được Google Analytics và Cloudflare lưu theo chính sách của từng dịch vụ.',
+        'Dữ liệu sự kiện (gồm tên hiển thị, lịch rảnh và email đã đăng ký) được lưu cho đến khi có yêu cầu xoá. Dữ liệu thống kê được Google Analytics và Cloudflare lưu theo chính sách của từng dịch vụ. Số liệu truy cập theo địa chỉ IP được giữ 14 ngày, nhật ký sự cố bảo mật được giữ 90 ngày rồi tự xoá.',
       ],
     },
     {
@@ -131,6 +132,7 @@ const privacyVi: LegalDocument = {
       heading: 'Bảo mật',
       body: [
         'Kết nối tới Meetly được mã hoá bằng HTTPS, mật khẩu được mã hoá một chiều và phiên đăng nhập có thời hạn. Dù vậy, không hệ thống nào an toàn tuyệt đối, nên chúng tôi không thể cam kết dữ liệu không bao giờ bị lộ.',
+        'Để chống tấn công, máy chủ đếm số yêu cầu theo địa chỉ IP và có thể tạm chặn những địa chỉ có hành vi bất thường như dò mật khẩu hay dò mã sự kiện. Nếu bạn bị chặn nhầm, hãy liên hệ email bên dưới.',
       ],
     },
     {
@@ -193,6 +195,7 @@ const privacyEn: LegalDocument = {
           'Vercel: hosts and serves the web app.',
           'Render and our database provider: run the server and store event data.',
           'Brevo: sends the finalized-meeting emails.',
+          'Discord: receives security alerts for our operators, containing only IP addresses and the unusual behavior, never event content.',
           'Google Analytics and Cloudflare Web Analytics: measure website traffic and page load performance.',
         ],
         'These providers may operate servers outside your country, so your data may be processed abroad.',
@@ -242,7 +245,7 @@ const privacyEn: LegalDocument = {
     {
       heading: 'Data retention',
       body: [
-        'Event data (including display names, availability and subscribed emails) is kept until a deletion is requested. Analytics data is kept by Google Analytics and Cloudflare according to the policy of each service.',
+        'Event data (including display names, availability and subscribed emails) is kept until a deletion is requested. Analytics data is kept by Google Analytics and Cloudflare according to the policy of each service. Request counts per IP address are kept for 14 days and security incident logs for 90 days, then deleted automatically.',
       ],
     },
     {
@@ -255,6 +258,7 @@ const privacyEn: LegalDocument = {
       heading: 'Security',
       body: [
         'Connections to Meetly are encrypted with HTTPS, passwords are hashed and sessions expire. Still, no system is perfectly secure, so we cannot promise your data will never be exposed.',
+        'To stop attacks, our servers count requests per IP address and may temporarily block addresses that behave abnormally, such as guessing passwords or event codes. If you are blocked by mistake, contact the email below.',
       ],
     },
     {

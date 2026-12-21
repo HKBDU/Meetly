@@ -7,6 +7,22 @@ import { HomePage } from '@/features/events/pages/HomePage'
 /** Mỗi route tải code riêng: trang chủ không kéo theo SignalR, heatmap, calendar */
 export const router = createBrowserRouter([
   {
+    // Trang quản trị: khung riêng, không header/footer, theme mùa hay màn bảo trì của trang người dùng
+    path: '/admin',
+    errorElement: <RouteError />,
+    hydrateFallbackElement: null,
+    lazy: async () => ({ Component: (await import('@/features/admin/AdminLayout')).AdminLayout }),
+    children: [
+      { index: true, lazy: async () => ({ Component: (await import('@/features/admin/pages/OverviewPage')).OverviewPage }) },
+      { path: 'traffic', lazy: async () => ({ Component: (await import('@/features/admin/pages/TrafficPage')).TrafficPage }) },
+      { path: 'ips', lazy: async () => ({ Component: (await import('@/features/admin/pages/IpsPage')).IpsPage }) },
+      { path: 'ips/:ip', lazy: async () => ({ Component: (await import('@/features/admin/pages/IpDetailPage')).IpDetailPage }) },
+      { path: 'incidents', lazy: async () => ({ Component: (await import('@/features/admin/pages/IncidentsPage')).IncidentsPage }) },
+      { path: 'events', lazy: async () => ({ Component: (await import('@/features/admin/pages/EventsPage')).EventsPage }) },
+      { path: 'settings', lazy: async () => ({ Component: (await import('@/features/admin/pages/SettingsPage')).SettingsPage }) },
+    ],
+  },
+  {
     element: <RootLayout />,
     errorElement: <RouteError />,
     hydrateFallbackElement: null,

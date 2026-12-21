@@ -17,6 +17,11 @@ public class AppDbContext : DbContext
     public DbSet<TimeSlots> TimeSlots => Set<TimeSlots>();
     public DbSet<FinalSlots> FinalSlots => Set<FinalSlots>();
     public DbSet<DayVotes> DayVotes => Set<DayVotes>();
+    public DbSet<RequestStatsMinute> RequestStatsMinutes => Set<RequestStatsMinute>();
+    public DbSet<IpActivityMinute> IpActivityMinutes => Set<IpActivityMinute>();
+    public DbSet<IpRules> IpRules => Set<IpRules>();
+    public DbSet<SecurityIncidents> SecurityIncidents => Set<SecurityIncidents>();
+    public DbSet<SecuritySettingsRow> SecuritySettings => Set<SecuritySettingsRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -112,6 +117,8 @@ public class AppDbContext : DbContext
         dayVotes.HasKey(x => new { x.ParticipantId, x.EventId, x.Date });
         dayVotes.HasIndex(x => new { x.EventId, x.Date });
 
+        ConfigureSecurity(modelBuilder);
+
         events.HasMany(x => x.AvailableDates).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
         events.HasMany(x => x.Emails).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
         events.HasMany(x => x.Participants).WithOne(x => x.Event).HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Cascade);
@@ -127,5 +134,39 @@ public class AppDbContext : DbContext
             .HasForeignKey(x => new { x.ParticipantId, x.EventId })
             .HasPrincipalKey(x => new { x.Id, x.EventId })
             .OnDelete(DeleteBehavior.Cascade);
+    }
+
+    private static void ConfigureSecurity(ModelBuilder modelBuilder)
+    {
+        var stats = modelBuilder.Entity<RequestStatsMinute>();
+        stats.HasKey(x => new { x.Minute, x.Route, x.StatusClass });
+        stats.Property(x => x.Route).HasMaxLength(120);
+
+        var activity = modelBuilder.Entity<IpActivityMinute>();
+        activity.HasKey(x => new { x.Minute, x.Ip });
+        activity.Property(x => x.Ip).HasMaxLength(45);
+        activity.HasIndex(x => new { x.Ip, x.Minute });
+
+        var rules = modelBuilder.Entity<IpRules>();
+        rules.Property(x => x.Value).HasMaxLength(64);
+        rules.Property(x => x.Reason).HasMaxLength(200);
+        rules.Property(x => x.Kind).HasConversion<short>();
+        rules.Property(x => x.Source).HasConversion<short>();
+        rules.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        rules.HasIndex(x => new { x.Kind, x.Value });
+        rules.ToTable(t => t.HasCheckConstraint("CK_IpRules_Kind", "\"Kind\" IN (1, 2)"));
+
+        var incidents = modelBuilder.Entity<SecurityIncidents>();
+        incidents.Property(x => x.Ip).HasMaxLength(45);
+        incidents.Property(x => x.Rule).HasMaxLength(40);
+        incidents.Property(x => x.Detail).HasMaxLength(500);
+        incidents.Property(x => x.Severity).HasConversion<short>();
+        incidents.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        incidents.HasIndex(x => x.CreatedAt);
+        incidents.HasIndex(x => new { x.Ip, x.CreatedAt });
+
+        var settings = modelBuilder.Entity<SecuritySettingsRow>();
+        settings.Property(x => x.Id).ValueGeneratedNever();
+        settings.Property(x => x.Json).HasColumnType("jsonb");
     }
 }

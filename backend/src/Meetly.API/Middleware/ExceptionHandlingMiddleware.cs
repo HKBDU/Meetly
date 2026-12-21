@@ -2,6 +2,7 @@ using System.Text.Json;
 using Meetly.Contract.DTOs.Common;
 using Meetly.Service.Availability;
 using Meetly.Service.EventScheduling;
+using Meetly.Service.Security;
 using Meetly.Service.SuggestionSlots;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -43,6 +44,7 @@ public sealed class ExceptionHandlingMiddleware(
         AvailabilityException e => (e.StatusCode, e.Message),
         SuggestionException e => (e.StatusCode, e.Message),
         EventException e => (e.StatusCode, e.Message),
+        AdminException e => (e.StatusCode, e.Message),
         BadHttpRequestException e => (e.StatusCode, "Invalid request."),
         DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "The event was changed by someone else, please reload."),
         DbUpdateException { InnerException: PostgresException pg } => pg.SqlState switch

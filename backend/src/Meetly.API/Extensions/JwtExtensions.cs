@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using Meetly.Service.JwtService;
+using Meetly.Service.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -10,6 +11,8 @@ public static class JwtExtensions
 {
     public const string AdminPolicy = "AdminPolicy";
     public const string UserPolicy = "UserPolicy";
+    /// <summary>Trang quản trị hệ thống; chỉ nhận token ký bằng `SiteAdmin:JwtSecret`, không nhận token của event.</summary>
+    public const string SiteAdminPolicy = "SiteAdminPolicy";
 
     public static void AddJwtService(this IServiceCollection services, IConfiguration configuration)
     {
@@ -50,6 +53,23 @@ public static class JwtExtensions
                     NameClaimType = ClaimTypes.NameIdentifier,
                     RoleClaimType = ClaimTypes.Role,
                 };
+            })
+            .AddJwtBearer(SiteAdminOptions.Scheme, options =>
+            {
+                var siteAdmin = configuration.GetSection(SiteAdminOptions.SectionName).Get<SiteAdminOptions>() ?? new SiteAdminOptions();
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidateLifetime = true,
+                    ValidateIssuerSigningKey = true,
+                    ValidIssuer = SiteAdminOptions.Issuer,
+                    ValidAudience = SiteAdminOptions.Audience,
+                    IssuerSigningKey = siteAdmin.SigningKey(),
+                    ClockSkew = TimeSpan.FromMinutes(1),
+                    RoleClaimType = ClaimTypes.Role,
+                };
             });
         services.AddAuthorization(options =>
         {
@@ -57,6 +77,10 @@ public static class JwtExtensions
                 policy.RequireClaim("Admin"));
             options.AddPolicy(UserPolicy, policy =>
                 policy.RequireClaim("User"));
+            options.AddPolicy(SiteAdminPolicy, policy => policy
+                .AddAuthenticationSchemes(SiteAdminOptions.Scheme)
+                .RequireAuthenticatedUser()
+                .RequireRole(SiteAdminOptions.Role));
         });
     }
 }
