@@ -594,6 +594,24 @@ public class AdminApiTests
     }
 
     [Fact]
+    public async Task AdminConsole_IsNotLockedOutByTheGlobalRateLimit()
+    {
+        // Trần chung là 300/phút: admin phải vượt qua được để xem lúc đang bị tấn công
+        await using var factory = Factory();
+        var client = factory.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/v1/admin/auth/login", new { password = Password });
+        using var body = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        var token = body.RootElement.GetProperty("value").GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        HttpStatusCode last = 0;
+        for (var i = 0; i < 320; i++)
+            last = (await client.GetAsync("/api/v1/admin/auth/me")).StatusCode;
+
+        Assert.Equal(HttpStatusCode.OK, last);
+    }
+
+    [Fact]
     public async Task ClientIpHeader_ReplacesTheProxyAddress()
     {
         // Máy chủ thấy IP của proxy Render (10.x); IP thật nằm ở header Cloudflare gắn
