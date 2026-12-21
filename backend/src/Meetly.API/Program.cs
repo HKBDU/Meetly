@@ -152,6 +152,11 @@ var app = builder.Build();
 if (useForwardedHeaders)
     app.UseForwardedHeaders();
 
+// Sau Cloudflare (Render): IP thật nằm ở header do proxy gắn, X-Forwarded-For thì client giả được
+var clientIpHeader = app.Configuration["ForwardedHeaders:ClientIpHeader"];
+if (!string.IsNullOrWhiteSpace(clientIpHeader))
+    app.UseMiddleware<ClientIpMiddleware>(clientIpHeader.Trim());
+
 // Ngay sau khi có IP thật: chặn IP trong danh sách đen và đo mọi request (kể cả request bị rate limit hay lỗi)
 app.UseMiddleware<SecurityMiddleware>();
 

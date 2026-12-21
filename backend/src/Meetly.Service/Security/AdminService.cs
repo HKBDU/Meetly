@@ -33,7 +33,12 @@ public sealed record AdminOverview(
     int OpenIncidents,
     int IncidentsInWindow,
     List<IncidentDto> RecentIncidents,
-    AdminEventCounts Events);
+    AdminEventCounts Events,
+    bool ProxySuspected)
+{
+    /// <summary>IP của admin đang xem, đúng như máy chủ nhìn thấy; dùng để kiểm tra cấu hình IP thật.</summary>
+    public string? YourIp { get; init; }
+}
 
 public sealed record IpDetail(string Ip, string Status, IpSummary? Totals, List<IpActivityPoint> Activity, List<IncidentDto> Incidents, List<IpRuleDto> Rules);
 
@@ -103,6 +108,7 @@ public sealed class AdminService(
         var incidentsInWindow = await repository.CountIncidentsSinceAsync(from, cancellationToken);
         var activeBlocks = (await repository.ActiveRulesAsync(now, cancellationToken)).Count(x => x.Kind == IpRuleKind.Block);
         var eventCounts = await events.CountAsync(now, cancellationToken);
+        var share = await repository.NonPublicShareAsync(from, cancellationToken);
 
         var requests = buckets.Sum(x => x.Count);
         var totals = new TrafficTotals(
@@ -126,7 +132,9 @@ public sealed class AdminService(
             openIncidents,
             incidentsInWindow,
             incidents.Select(ToIncident).ToList(),
-            eventCounts);
+            eventCounts,
+            // Đa số request đến từ IP nội bộ: máy chủ đang thấy IP của proxy chứ không phải của người dùng
+            share.Total >= 20 && share.NonPublic * 2 > share.Total);
     }
 
     /// <summary>Đủ mọi mốc thời gian (kể cả mốc không có request) để biểu đồ không bị hở.</summary>
@@ -201,6 +209,8 @@ public sealed class AdminService(
         IpBlocklist.TryParseNetwork(value, out var network);
         var minPrefix = network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? MinIpv4Prefix : MinIpv6Prefix;
         if (network.PrefixLength < minPrefix) throw new AdminException(422, "This range is too broad.");
+        if (kind == IpRuleKind.Block && !IpBlocklist.IsPublic(network.BaseAddress))
+            throw new AdminException(422, "This is a private or proxy address. Blocking it would block everyone behind the proxy.");
         if (request.Minutes is < 1 or > 60 * 24 * 365) throw new AdminException(422, "Duration is out of range.");
         if (kind == IpRuleKind.Block && callerIp is not null)
         {

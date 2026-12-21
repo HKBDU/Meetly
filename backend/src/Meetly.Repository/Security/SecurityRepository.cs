@@ -7,6 +7,7 @@ namespace Meetly.Repository.Security;
 
 public sealed record TrafficBucket(DateTimeOffset Bucket, short StatusClass, long Count, long TotalMs);
 public sealed record RouteTotal(string Route, long Count, long Errors, long TotalMs, int MaxMs);
+public sealed record TrafficShare(long Total, long NonPublic);
 public sealed record IpTotal(string Ip, long Requests, long ClientErrors, long Unauthorized, long NotFound, long RateLimited, long Blocked, int DistinctCodes, DateTimeOffset LastSeen);
 
 public interface ISecurityRepository
@@ -17,6 +18,9 @@ public interface ISecurityRepository
     Task<List<TrafficBucket>> TrafficAsync(DateTimeOffset from, int bucketMinutes, CancellationToken cancellationToken);
     Task<List<RouteTotal>> TopRoutesAsync(DateTimeOffset from, int take, CancellationToken cancellationToken);
     Task<List<IpTotal>> TopIpsAsync(DateTimeOffset from, string? search, int take, CancellationToken cancellationToken);
+    /// <summary>Tổng request và phần đến từ IP nội bộ / proxy (10.x, 192.168.x, loopback...).</summary>
+    Task<TrafficShare> NonPublicShareAsync(DateTimeOffset from, CancellationToken cancellationToken);
+
     Task<List<IpActivityMinute>> IpActivityAsync(string ip, DateTimeOffset from, CancellationToken cancellationToken);
 
     Task<List<IpRules>> ActiveRulesAsync(DateTimeOffset now, CancellationToken cancellationToken);
@@ -145,6 +149,22 @@ public sealed class SecurityRepository(AppDbContext db) : ISecurityRepository
             new NpgsqlParameter("search", search?.Trim() ?? string.Empty),
             new NpgsqlParameter("take", take))
             .ToListAsync(cancellationToken);
+
+    public async Task<TrafficShare> NonPublicShareAsync(DateTimeOffset from, CancellationToken cancellationToken) =>
+        (await db.Database.SqlQueryRaw<TrafficShare>(
+            """
+            SELECT COALESCE(SUM("Requests"), 0)::bigint AS "Total",
+                   COALESCE(SUM("Requests") FILTER (WHERE "Ip" = 'unknown' OR "Ip" ~ @pattern), 0)::bigint AS "NonPublic"
+            FROM "IpActivityMinutes"
+            WHERE "Minute" >= @from
+            """,
+            new NpgsqlParameter("pattern", NonPublicPattern),
+            new NpgsqlParameter("from", from.ToUniversalTime()))
+            .ToListAsync(cancellationToken)).Single();
+
+    /// <summary>Cùng các dải với `IpBlocklist.IsPublic`: 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, ::, ::1, fc00::/7, fe80::/10.</summary>
+    public const string NonPublicPattern =
+        @"^(0\.|10\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|127\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|::1?$|f[cd][0-9a-f]{0,2}:|fe[89ab][0-9a-f]?:)";
 
     public Task<List<IpActivityMinute>> IpActivityAsync(string ip, DateTimeOffset from, CancellationToken cancellationToken) =>
         db.IpActivityMinutes.AsNoTracking()

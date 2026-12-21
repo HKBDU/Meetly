@@ -38,6 +38,8 @@ internal sealed class FakeSecurityRepository : ISecurityRepository
     public Task<List<RouteTotal>> TopRoutesAsync(DateTimeOffset from, int take, CancellationToken cancellationToken) => Task.FromResult(new List<RouteTotal>());
     public Task<List<IpTotal>> TopIpsAsync(DateTimeOffset from, string? search, int take, CancellationToken cancellationToken) => Task.FromResult(new List<IpTotal>());
     public Task<List<IpActivityMinute>> IpActivityAsync(string ip, DateTimeOffset from, CancellationToken cancellationToken) => Task.FromResult(new List<IpActivityMinute>());
+    public TrafficShare Share { get; set; } = new(0, 0);
+    public Task<TrafficShare> NonPublicShareAsync(DateTimeOffset from, CancellationToken cancellationToken) => Task.FromResult(Share);
     public Task<List<IpRules>> ActiveRulesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
         Task.FromResult(Rules.Where(x => x.ExpiresAt == null || x.ExpiresAt > now).ToList());
     public Task<List<IpRules>> ListRulesAsync(DateTimeOffset now, CancellationToken cancellationToken) => ActiveRulesAsync(now, cancellationToken);
@@ -203,6 +205,29 @@ public class IpBlocklistTests
 {
     private static readonly ManualClock Clock = new(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero));
 
+    [Theory]
+    [InlineData("203.0.113.7", true)]
+    [InlineData("2001:db8::1", true)]
+    [InlineData("10.192.4.8", false)]
+    [InlineData("172.20.0.1", false)]
+    [InlineData("172.32.0.1", true)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("fd00::1", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("::ffff:10.0.0.1", false)]
+    [InlineData("unknown", false)]
+    public void IsPublic_SeparatesClientsFromProxies(string ip, bool expected)
+    {
+        Assert.Equal(expected, IpBlocklist.IsPublic(ip));
+        // Mẫu regex dùng trong SQL phải khớp đúng các dải đó
+        // IP được chuẩn hoá trước khi lưu (::ffff:10.0.0.1 thành 10.0.0.1)
+        var stored = IPAddress.TryParse(ip, out var address) ? IpBlocklist.Normalize(address).ToString() : ip;
+        Assert.Equal(!expected, stored == "unknown" || System.Text.RegularExpressions.Regex.IsMatch(stored, SecurityRepository.NonPublicPattern));
+    }
+
     private static IpRules Rule(string value, IpRuleKind kind = IpRuleKind.Block, DateTimeOffset? expires = null) =>
         new() { Id = Guid.NewGuid(), Value = value, Kind = kind, Source = IpRuleSource.Manual, Reason = "test", CreatedAt = Clock.Now, ExpiresAt = expires };
 
@@ -294,6 +319,20 @@ public class SecurityResponseTests
     }
 
     [Fact]
+    public async Task EnforceMode_NeverBlocksProxyAddresses()
+    {
+        var (monitor, repository, blocklist, discord, store) = Build();
+        await store.SaveAsync(repository, new SecuritySettings { Mode = SecurityMode.Enforce }, Clock.Now, CancellationToken.None);
+
+        await monitor.HandleAsync(Attack with { Ip = "10.192.4.8" }, CancellationToken.None);
+
+        Assert.Empty(repository.Rules);
+        Assert.Equal(IpVerdict.None, blocklist.Check("10.192.4.8"));
+        Assert.Contains("private or proxy IP", Assert.Single(repository.Incidents).Detail);
+        Assert.Single(discord.Alerts);
+    }
+
+    [Fact]
     public async Task EnforceMode_BlocksLongerForRepeatOffenders()
     {
         var (monitor, repository, blocklist, discord, store) = Build();
@@ -354,6 +393,7 @@ public class SecurityResponseTests
     [InlineData("nonsense", "block", "Enter an IP address or CIDR range.")]
     [InlineData("203.0.113.7", "maybe", "Kind must be 'block' or 'allow'.")]
     [InlineData("198.51.100.9", "block", "This would block your own IP address.")]
+    [InlineData("10.192.4.8", "block", "This is a private or proxy address. Blocking it would block everyone behind the proxy.")]
     public async Task AddRule_RejectsUnsafeInput(string value, string kind, string message)
     {
         var (monitor, repository, blocklist, _, _) = Build();
@@ -461,7 +501,8 @@ public class AdminApiTests
         };
     }
 
-    private static WebApplicationFactory<Program> Factory(bool configured = true, string ip = "192.0.2.10", Action<IServiceProvider>? setup = null) =>
+    private static WebApplicationFactory<Program> Factory(bool configured = true, string ip = "192.0.2.10", Action<IServiceProvider>? setup = null,
+        string? clientIpHeader = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
@@ -475,6 +516,7 @@ public class AdminApiTests
                 builder.UseSetting("SiteAdmin:PasswordHash", SiteAdminAuth.HashPassword(Password));
                 builder.UseSetting("SiteAdmin:JwtSecret", AdminSecret);
             }
+            if (clientIpHeader is not null) builder.UseSetting("ForwardedHeaders:ClientIpHeader", clientIpHeader);
             builder.ConfigureServices(services => services.AddSingleton<IStartupFilter>(new FixedIp(ip)));
         });
 
@@ -549,6 +591,35 @@ public class AdminApiTests
             last = (await client.PostAsJsonAsync("/api/v1/admin/auth/login", new { password = "nope" })).StatusCode;
 
         Assert.Equal(HttpStatusCode.TooManyRequests, last);
+    }
+
+    [Fact]
+    public async Task ClientIpHeader_ReplacesTheProxyAddress()
+    {
+        // Máy chủ thấy IP của proxy Render (10.x); IP thật nằm ở header Cloudflare gắn
+        await using var factory = Factory(ip: "10.192.4.8", clientIpHeader: "CF-Connecting-IP");
+        factory.Services.GetRequiredService<IpBlocklist>().Add(new IpRules
+        {
+            Id = Guid.NewGuid(),
+            Value = "203.0.113.7",
+            Kind = IpRuleKind.Block,
+            Source = IpRuleSource.Manual,
+            Reason = "test",
+            CreatedAt = DateTimeOffset.UtcNow,
+        });
+        var client = factory.CreateClient();
+
+        using var attacker = new HttpRequestMessage(HttpMethod.Get, "/api/v1/admin/auth/me");
+        attacker.Headers.Add("CF-Connecting-IP", "203.0.113.7");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(attacker)).StatusCode);
+
+        using var someoneElse = new HttpRequestMessage(HttpMethod.Get, "/api/v1/admin/auth/me");
+        someoneElse.Headers.Add("CF-Connecting-IP", "198.51.100.20");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(someoneElse)).StatusCode);
+
+        using var garbage = new HttpRequestMessage(HttpMethod.Get, "/api/v1/admin/auth/me");
+        garbage.Headers.Add("CF-Connecting-IP", "not-an-ip");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(garbage)).StatusCode);
     }
 
     [Fact]
