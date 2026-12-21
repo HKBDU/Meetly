@@ -17,6 +17,9 @@ public static class RateLimitingExtensions
     /// <summary>Đăng nhập participant: chặn dò mật khẩu, tính theo IP + shortCode.</summary>
     public const string ParticipantAccessPolicy = "participant-access";
 
+    /// <summary>Đăng nhập trang quản trị: 5 lần mỗi 15 phút cho mỗi IP.</summary>
+    public const string AdminLoginPolicy = "admin-login";
+
     /// <summary>Ghi dữ liệu đã đăng nhập (auto-save, finalize, sửa event).</summary>
     public const string WritePolicy = "write";
 
@@ -67,6 +70,14 @@ public static class RateLimitingExtensions
                     QueueLimit = 0
                 });
             });
+
+            options.AddPolicy(AdminLoginPolicy, context =>
+                RateLimitPartition.GetFixedWindowLimiter(ClientIp(context), _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5,
+                    Window = TimeSpan.FromMinutes(15),
+                    QueueLimit = 0
+                }));
 
             // Auto-save debounce 600ms nên 1 người kéo liên tục tối đa ~100 lần/phút
             options.AddPolicy(WritePolicy, context =>
