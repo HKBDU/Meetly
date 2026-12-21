@@ -1218,6 +1218,8 @@ Vượt giới hạn trả `429` (envelope `ApiResponse`, có header `Retry-Afte
 | Ghi dữ liệu đã đăng nhập (lưu lịch, sửa, chốt) | 120 / phút / IP |
 | `POST /admin/auth/login` | 5 / 15 phút / IP |
 
+Các endpoint `/admin` khác **không** tính vào trần chung 300/phút/IP: đang bị tấn công từ chính IP admin thì vẫn phải vào xem được. Chúng đã yêu cầu token admin nên không phải nguồn spam.
+
 ## IP bị chặn
 
 IP của client lấy từ header cấu hình ở `ForwardedHeaders:ClientIpHeader` (trên Render là `CF-Connecting-IP`). Địa chỉ nội bộ hoặc của proxy không bao giờ bị chặn.
