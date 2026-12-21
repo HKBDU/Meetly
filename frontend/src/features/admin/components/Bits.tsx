@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Ban, ShieldCheck } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { PageLoader } from '@/shared/components/MeetlyLoader'
 import { useT, type MessageKey } from '@/shared/i18n'
 import type { IpStatus, Severity } from '../api'
 
@@ -34,6 +35,11 @@ export function Section({ title, action, children, className }: { title: string;
       {children}
     </section>
   )
+}
+
+/** Loader logo Meetly; `section` gọn hơn cho một khu trong trang */
+export function Loading({ section = false }: { section?: boolean }) {
+  return <PageLoader className={section ? 'min-h-40' : 'min-h-[45dvh]'} />
 }
 
 export function IpStatusBadge({ status }: { status: IpStatus }) {

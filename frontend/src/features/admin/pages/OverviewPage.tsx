@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { Eye, MessageSquareWarning } from 'lucide-react'
+import { Eye, MessageSquareWarning, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests } from '../api'
 import { IncidentList } from '../components/IncidentList'
-import { IpStatusBadge, Note, Section, Stat, Table } from '../components/Bits'
+import { IpStatusBadge, Loading, Note, Section, Stat, Table } from '../components/Bits'
 import { RangePicker } from '../components/RangePicker'
 import { TrafficChart } from '../components/TrafficChart'
 import { toChartPoints, trafficSeries } from '../chartData'
@@ -29,15 +29,29 @@ export function OverviewPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{t('admin.overview.title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('admin.overview.subtitle', { range: formatRange(hours) })}</p>
+          {data?.yourIp && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('admin.overview.yourIp')} <span className="font-mono text-foreground">{data.yourIp}</span>
+            </p>
+          )}
         </div>
         <RangePicker value={hours} onChange={setHours} />
       </div>
 
-      {isPending && <Note>{t('common.loading')}</Note>}
+      {isPending && <Loading />}
       {error && <Note tone="error">{adminErrorMessage(error)}</Note>}
 
       {data && (
         <>
+          {data.proxySuspected && (
+            <div role="alert" className="flex gap-2 rounded-2xl bg-destructive/10 px-4 py-3 text-sm">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+              <p>
+                <span className="font-medium">{t('admin.overview.proxyTitle')}</span> {t('admin.overview.proxyText')}
+              </p>
+            </div>
+          )}
+
           {(data.mode === 'Observe' || !data.discordConfigured) && (
             <div className="flex flex-col gap-2 rounded-2xl bg-highlight/10 px-4 py-3 text-sm">
               {data.mode === 'Observe' && (

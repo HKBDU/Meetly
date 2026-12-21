@@ -1220,6 +1220,8 @@ Vượt giới hạn trả `429` (envelope `ApiResponse`, có header `Retry-Afte
 
 ## IP bị chặn
 
+IP của client lấy từ header cấu hình ở `ForwardedHeaders:ClientIpHeader` (trên Render là `CF-Connecting-IP`). Địa chỉ nội bộ hoặc của proxy không bao giờ bị chặn.
+
 IP nằm trong danh sách chặn (admin chặn tay hoặc tự chặn ở chế độ Enforce) nhận `403` ở mọi endpoint, kể cả hub, trừ `/health`. Body vẫn là envelope `ApiResponse`, header `Cache-Control: no-store`. Chặn có thời hạn, hết hạn thì tự mở.
 
 ## API quản trị `/api/v1/admin`

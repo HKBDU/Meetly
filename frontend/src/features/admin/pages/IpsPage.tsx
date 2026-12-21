@@ -7,7 +7,7 @@ import { useDebounce } from 'use-debounce'
 import { Button, Input } from '@/shared/components/ui'
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests } from '../api'
-import { IpStatusBadge, Note, Section, Table } from '../components/Bits'
+import { IpStatusBadge, Loading, Note, Section, Table } from '../components/Bits'
 import { RangePicker } from '../components/RangePicker'
 import { RuleDialog } from '../components/RuleDialog'
 import { IpLink } from '../components/TrafficParts'
@@ -55,7 +55,7 @@ export function IpsPage() {
           </div>
         }
       >
-        {ips.isPending && <Note>{t('common.loading')}</Note>}
+        {ips.isPending && <Loading section />}
         {ips.error && <Note tone="error">{adminErrorMessage(ips.error)}</Note>}
         {ips.data &&
           (ips.data.length === 0 ? (
@@ -124,7 +124,7 @@ function RulesList() {
     onError: (error) => toast.error(adminErrorMessage(error)),
   })
 
-  if (rules.isPending) return <Note>{t('common.loading')}</Note>
+  if (rules.isPending) return <Loading section />
   if (rules.error) return <Note tone="error">{adminErrorMessage(rules.error)}</Note>
   if (rules.data.length === 0) return <Note>{t('admin.rules.empty')}</Note>
 

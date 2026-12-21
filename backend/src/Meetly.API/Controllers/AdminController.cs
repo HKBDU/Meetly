@@ -31,11 +31,14 @@ public sealed class AdminController(IAdminService service, ISiteAdminAuth auth) 
         Done(auth.Login(request.Password), "Signed in");
 
     [HttpGet("auth/me")]
-    public IActionResult Me() => Done(new { role = SiteAdminOptions.Role });
+    public IActionResult Me() => Done(new { role = SiteAdminOptions.Role, ip = CallerIp() });
+
+    private string? CallerIp() =>
+        HttpContext.Connection.RemoteIpAddress is { } address ? IpBlocklist.Normalize(address).ToString() : null;
 
     [HttpGet("overview")]
     public async Task<IActionResult> Overview([FromQuery] int hours = 24, CancellationToken ct = default) =>
-        Done(await service.OverviewAsync(hours, ct));
+        Done(await service.OverviewAsync(hours, ct) with { YourIp = CallerIp() });
 
     [HttpGet("routes")]
     public async Task<IActionResult> Routes([FromQuery] int hours = 24, CancellationToken ct = default) =>
