@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/components/ui'
+import { MeetlyLoader } from '@/shared/components/MeetlyLoader'
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests, type NewIpRule } from '../api'
 import { formatMinutes } from '../format'
@@ -147,6 +148,7 @@ function RuleForm({ initialValue, initialKind, onDone }: { initialValue: string;
           {t('common.cancel')}
         </Button>
         <Button type="submit" variant={kind === 'block' ? 'destructive' : 'default'} disabled={save.isPending || !value.trim()}>
+          {save.isPending && <MeetlyLoader size="xs" tone="current" decorative />}
           {kind === 'block' ? t('admin.rules.submitBlock') : t('admin.rules.submitAllow')}
         </Button>
       </DialogFooter>
@@ -192,6 +194,7 @@ export function ConfirmDialog({
             {t('common.cancel')}
           </Button>
           <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+            {pending && <MeetlyLoader size="xs" tone="current" decorative />}
             {confirmLabel}
           </Button>
         </DialogFooter>

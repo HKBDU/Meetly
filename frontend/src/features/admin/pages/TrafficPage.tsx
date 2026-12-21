@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests } from '../api'
-import { Note, Section } from '../components/Bits'
+import { Loading, Note, Section } from '../components/Bits'
 import { RangePicker } from '../components/RangePicker'
 import { TrafficChart } from '../components/TrafficChart'
 import { toChartPoints, trafficSeries } from '../chartData'
@@ -43,7 +43,7 @@ export function TrafficPage() {
       </Section>
 
       <Section title={t('admin.traffic.routes')}>
-        {routes.isPending && <Note>{t('common.loading')}</Note>}
+        {routes.isPending && <Loading section />}
         {routes.error && <Note tone="error">{adminErrorMessage(routes.error)}</Note>}
         {routes.data && (routes.data.length === 0 ? <Note>{t('admin.routes.empty')}</Note> : <RoutesTable routes={routes.data} />)}
       </Section>

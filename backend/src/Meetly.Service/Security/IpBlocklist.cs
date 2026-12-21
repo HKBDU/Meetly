@@ -52,6 +52,25 @@ public sealed class IpBlocklist(TimeProvider clock)
 
     public IpVerdict Check(string ip) => IPAddress.TryParse(ip, out var address) ? Check(address) : IpVerdict.None;
 
+    private static readonly IPNetwork[] NonPublic =
+    [
+        IPNetwork.Parse("0.0.0.0/8"), IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("100.64.0.0/10"), IPNetwork.Parse("127.0.0.0/8"),
+        IPNetwork.Parse("169.254.0.0/16"), IPNetwork.Parse("172.16.0.0/12"), IPNetwork.Parse("192.168.0.0/16"),
+        IPNetwork.Parse("::/127"), IPNetwork.Parse("fc00::/7"), IPNetwork.Parse("fe80::/10"),
+    ];
+
+    /// <summary>
+    /// IP nội bộ hoặc của proxy (10.x, 192.168.x, loopback...). Thấy loại này nghĩa là chưa lấy được IP thật của client;
+    /// chặn nó là chặn mọi người dùng đứng sau proxy, nên không bao giờ tự chặn.
+    /// </summary>
+    public static bool IsPublic(IPAddress address)
+    {
+        address = Normalize(address);
+        return !NonPublic.Any(network => network.BaseAddress.AddressFamily == address.AddressFamily && network.Contains(address));
+    }
+
+    public static bool IsPublic(string ip) => IPAddress.TryParse(ip, out var address) && IsPublic(address);
+
     /// <summary>IPv4 đi qua socket IPv6 có dạng ::ffff:1.2.3.4; đổi về IPv4 để so với luật.</summary>
     public static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 

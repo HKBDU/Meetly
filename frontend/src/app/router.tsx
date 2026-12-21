@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router-dom'
 
 import { RootLayout } from '@/app/RootLayout'
 import { RouteError } from '@/app/RouteError'
+import { PageLoader } from '@/shared/components/MeetlyLoader'
 import { HomePage } from '@/features/events/pages/HomePage'
 
 /** Mỗi route tải code riêng: trang chủ không kéo theo SignalR, heatmap, calendar */
@@ -10,7 +11,7 @@ export const router = createBrowserRouter([
     // Trang quản trị: khung riêng, không header/footer, theme mùa hay màn bảo trì của trang người dùng
     path: '/admin',
     errorElement: <RouteError />,
-    hydrateFallbackElement: null,
+    hydrateFallbackElement: <PageLoader />,
     lazy: async () => ({ Component: (await import('@/features/admin/AdminLayout')).AdminLayout }),
     children: [
       { index: true, lazy: async () => ({ Component: (await import('@/features/admin/pages/OverviewPage')).OverviewPage }) },

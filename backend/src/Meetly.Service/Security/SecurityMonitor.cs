@@ -145,7 +145,9 @@ public sealed class SecurityMonitor(
         var repository = scope.ServiceProvider.GetRequiredService<ISecurityRepository>();
 
         int? blockedMinutes = null;
-        if (detection is { ShouldBlock: true, Ip: { } ip } && settings.Mode == SecurityMode.Enforce && blocklist.Check(ip) == IpVerdict.None)
+        if (detection is { ShouldBlock: true, Ip: { } proxyIp } && settings.Mode == SecurityMode.Enforce && !IpBlocklist.IsPublic(proxyIp))
+            detection = detection with { Detail = $"{detection.Detail} (not blocked: private or proxy IP, check the client IP setting)" };
+        else if (detection is { ShouldBlock: true, Ip: { } ip } && settings.Mode == SecurityMode.Enforce && blocklist.Check(ip) == IpVerdict.None)
         {
             var previous = await repository.CountAutoBlocksAsync(ip, now.AddDays(-7), cancellationToken);
             blockedMinutes = settings.BlockMinutes[Math.Min(previous, settings.BlockMinutes.Length - 1)];

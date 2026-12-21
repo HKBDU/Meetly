@@ -7,7 +7,7 @@ import { Button, ToggleGroup, ToggleGroupItem } from '@/shared/components/ui'
 import { useT } from '@/shared/i18n'
 import { adminErrorMessage, adminKeys, adminRequests } from '../api'
 import { IncidentList } from '../components/IncidentList'
-import { Note } from '../components/Bits'
+import { Loading, Note } from '../components/Bits'
 import { LIVE_REFRESH_MS } from '../hooks'
 
 export function IncidentsPage() {
@@ -55,7 +55,7 @@ export function IncidentsPage() {
         </div>
       </div>
 
-      {incidents.isPending && <Note>{t('common.loading')}</Note>}
+      {incidents.isPending && <Loading />}
       {incidents.error && <Note tone="error">{adminErrorMessage(incidents.error)}</Note>}
       {incidents.data &&
         (incidents.data.length === 0 ? (
