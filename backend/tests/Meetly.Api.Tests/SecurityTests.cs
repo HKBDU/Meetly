@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Meetly.Repository.Entity;
+using Meetly.Repository.Enum;
 using Meetly.Repository.Security;
 using Meetly.Service.Common;
 using Meetly.Service.Security;
@@ -385,8 +386,84 @@ public class SecurityResponseTests
     }
 
     private static AdminService Admin(FakeSecurityRepository repository, IpBlocklist blocklist, SecurityMonitor monitor) =>
-        new(repository, new FakeAdminEvents(), blocklist, new SecuritySettingsStore(), new CapturingDiscord(), monitor,
+        AdminWith(new FakeAdminEvents(), repository, blocklist, monitor);
+
+    private static AdminService AdminWith(IAdminEventRepository events, FakeSecurityRepository repository, IpBlocklist blocklist, SecurityMonitor monitor) =>
+        new(repository, events, blocklist, new SecuritySettingsStore(), new CapturingDiscord(), monitor,
             Options.Create(new AppOptions()), Clock);
+
+    [Fact]
+    public async Task Events_PageSizeOutsideTheMenu_FallsBackTo20()
+    {
+        var (monitor, repository, blocklist, _, _) = Build();
+        var service = AdminWith(new FakeAdminEvents(), repository, blocklist, monitor);
+
+        var page = await service.EventsAsync(null, null, null, null, 7, CancellationToken.None);
+
+        Assert.Equal(20, page.PageSize);
+    }
+
+    [Fact]
+    public async Task Events_KeysetPaging_WalksForwardAndBack()
+    {
+        var (monitor, repository, blocklist, _, _) = Build();
+        var fake = new FakeAdminEvents();
+        for (var i = 0; i < 25; i++) // E00 cũ nhất ... E24 mới nhất
+            fake.Store.Add(new AdminEventRow(Guid.NewGuid(), $"E{i:00}", $"Event {i}",
+                EventType.Dates, EventGranularity.Hours, EventStatus.Open, i, Clock.Now.AddMinutes(i), null));
+        var service = AdminWith(fake, repository, blocklist, monitor);
+
+        var pg1 = await service.EventsAsync(null, null, null, null, 10, CancellationToken.None);
+        Assert.Equal("E24", pg1.Items[0].ShortCode);
+        Assert.Equal("E15", pg1.Items[^1].ShortCode);
+        Assert.NotNull(pg1.NextCursor);
+        Assert.Null(pg1.PrevCursor);
+
+        var pg2 = await service.EventsAsync(null, null, pg1.NextCursor, "next", 10, CancellationToken.None);
+        Assert.Equal("E14", pg2.Items[0].ShortCode);
+        Assert.Equal("E05", pg2.Items[^1].ShortCode);
+        Assert.NotNull(pg2.NextCursor);
+        Assert.NotNull(pg2.PrevCursor);
+
+        var pg3 = await service.EventsAsync(null, null, pg2.NextCursor, "next", 10, CancellationToken.None);
+        Assert.Equal(new[] { "E04", "E03", "E02", "E01", "E00" }, pg3.Items.Select(x => x.ShortCode));
+        Assert.Null(pg3.NextCursor);
+        Assert.NotNull(pg3.PrevCursor);
+
+        // Quay lại từ trang 3: phải ra đúng trang 2
+        var back2 = await service.EventsAsync(null, null, pg3.PrevCursor, "prev", 10, CancellationToken.None);
+        Assert.Equal("E14", back2.Items[0].ShortCode);
+        Assert.Equal("E05", back2.Items[^1].ShortCode);
+
+        var back1 = await service.EventsAsync(null, null, back2.PrevCursor, "prev", 10, CancellationToken.None);
+        Assert.Equal("E24", back1.Items[0].ShortCode);
+        Assert.Null(back1.PrevCursor);
+    }
+
+    [Fact]
+    public async Task DeleteEvents_RemovesEverySelected_Normalized()
+    {
+        var (monitor, repository, blocklist, _, _) = Build();
+        var fake = new FakeAdminEvents();
+        foreach (var code in new[] { "AAA111", "BBB222", "CCC333" })
+            fake.Store.Add(new AdminEventRow(Guid.NewGuid(), code, code, EventType.Dates, EventGranularity.Hours, EventStatus.Open, 0, Clock.Now, null));
+        var service = AdminWith(fake, repository, blocklist, monitor);
+
+        var deleted = await service.DeleteEventsAsync(new[] { "aaa111", " bbb222 ", "ZZZ999" }, CancellationToken.None);
+
+        Assert.Equal(2, deleted);
+        Assert.Single(fake.Store);
+        Assert.Equal("CCC333", fake.Store[0].ShortCode);
+    }
+
+    [Fact]
+    public async Task DeleteEvents_RejectsEmptySelection()
+    {
+        var (monitor, repository, blocklist, _, _) = Build();
+        var service = Admin(repository, blocklist, monitor);
+        var error = await Assert.ThrowsAsync<AdminException>(() => service.DeleteEventsAsync([], CancellationToken.None));
+        Assert.Equal(422, error.StatusCode);
+    }
 
     [Theory]
     [InlineData("10.0.0.0/8", "block", "This range is too broad.")]
@@ -438,11 +515,44 @@ public class SecurityResponseTests
 
     private sealed class FakeAdminEvents : IAdminEventRepository
     {
-        public Task<(List<AdminEventRow> Rows, int Total)> ListAsync(string? search, Repository.Enum.EventStatus? status, int skip, int take, CancellationToken cancellationToken) =>
-            Task.FromResult((new List<AdminEventRow>(), 0));
+        public List<AdminEventRow> Store { get; } = [];
+        public List<IReadOnlyCollection<string>> DeletedBatches { get; } = [];
+
+        private IEnumerable<AdminEventRow> Filtered(string? search, Repository.Enum.EventStatus? status)
+        {
+            var q = Store.AsEnumerable();
+            if (status is not null) q = q.Where(x => x.Status == status);
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                q = q.Where(x => x.ShortCode == term.ToUpperInvariant() || x.Title.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+            return q;
+        }
+
+        private static int Compare(AdminEventRow a, EventKeyset b) =>
+            a.CreatedAt != b.CreatedAt ? a.CreatedAt.CompareTo(b.CreatedAt) : a.Id.CompareTo(b.Id);
+
+        public Task<int> CountFilteredAsync(string? search, Repository.Enum.EventStatus? status, CancellationToken cancellationToken) =>
+            Task.FromResult(Filtered(search, status).Count());
+
+        public Task<List<AdminEventRow>> PageAsync(string? search, Repository.Enum.EventStatus? status, EventKeyset? cursor, bool forward, int take, CancellationToken cancellationToken)
+        {
+            var q = Filtered(search, status);
+            var rows = forward
+                ? q.Where(x => cursor is null || Compare(x, cursor) < 0).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+                : q.Where(x => cursor is not null && Compare(x, cursor) > 0).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id);
+            return Task.FromResult(rows.Take(take).ToList());
+        }
+
         public Task<AdminEventCounts> CountAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
-            Task.FromResult(new AdminEventCounts(0, 0, 0, 0, 0, 0));
-        public Task<bool> DeleteAsync(string shortCode, CancellationToken cancellationToken) => Task.FromResult(false);
+            Task.FromResult(new AdminEventCounts(Store.Count, 0, 0, 0, 0, 0));
+
+        public Task<int> DeleteAsync(IReadOnlyCollection<string> shortCodes, CancellationToken cancellationToken)
+        {
+            DeletedBatches.Add(shortCodes);
+            return Task.FromResult(Store.RemoveAll(x => shortCodes.Contains(x.ShortCode)));
+        }
     }
 }
 
