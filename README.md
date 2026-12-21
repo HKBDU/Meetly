@@ -208,7 +208,8 @@ ASP.NET Core reads `appsettings.json` and environment variables. When using envi
 | `App:FrontendBaseUrl` | Public web URL, used for event links in API responses and emails. |
 | `Cors:AllowedOrigins` | Origins allowed to call the API. |
 | `Brevo:*` | Transactional email settings. The API key must be a Brevo **API key** (`xkeysib-…`), and the sender must be verified in Brevo. |
-| `ForwardedHeaders:Enabled` | Set to `true` only behind a trusted reverse proxy (Render, Nginx…) so rate limiting and IP blocking see the real client IP. |
+| `ForwardedHeaders:Enabled` | Set to `true` only behind a trusted reverse proxy (Nginx…) so rate limiting and IP blocking see the real client IP. |
+| `ForwardedHeaders:ClientIpHeader` | Header that holds the real client IP, set by a proxy every request must pass. **On Render use `CF-Connecting-IP`**: Render sits behind Cloudflare and only appends to `X-Forwarded-For`, so that header can be spoofed. Without this, Render shows internal `10.x` addresses and every visitor shares one rate limit. |
 | `SiteAdmin:PasswordHash` | Hash of the `/admin` password. Leave empty to turn admin sign-in off. |
 | `SiteAdmin:JwtSecret` | Signing key for admin tokens, at least 32 characters, separate from `JwtOptions:SecretKey`. |
 | `SiteAdmin:TokenHours` | Admin session length. Default 8. |
@@ -224,7 +225,7 @@ dotnet run --project backend/src/Meetly.API -- hash-admin-password
 # type the password (at least 12 characters), then put the printed hash in SiteAdmin__PasswordHash
 ```
 
-The API counts requests per minute and checks each IP for password guessing, event code guessing, repeated rate limiting and vulnerability scans. It starts in **Observe** mode: incidents are recorded and sent to Discord, nobody is blocked. Switch to **Block automatically** in Settings once the limits look right; repeat offenders are blocked for longer (15 min, 1 h, 1 day by default). A blocked IP gets `403` from every endpoint except `/health`. IP blocking keeps state in memory, so it assumes one API instance.
+The API counts requests per minute and checks each IP for password guessing, event code guessing, repeated rate limiting and vulnerability scans. It starts in **Observe** mode: incidents are recorded and sent to Discord, nobody is blocked. Switch to **Block automatically** in Settings once the limits look right; repeat offenders are blocked for longer (15 min, 1 h, 1 day by default). A blocked IP gets `403` from every endpoint except `/health`. Private and proxy addresses (`10.x`, `192.168.x`, loopback…) are never blocked, and the Overview tab warns when most traffic comes from them; check "Your IP as the server sees it" there after deploying. IP blocking keeps state in memory, so it assumes one API instance.
 
 Request counts per IP are kept 14 days and incidents 90 days. Apply the `AddSecurityMonitoring` migration before deploying.
 
