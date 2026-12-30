@@ -16,20 +16,20 @@ test('maintenance banner phase follows the announced window in Vietnam time', as
       '/src/shared/lib/maintenance.ts',
     );
 
-    assert.equal(MAINTENANCE_START.toISOString(), '2026-12-03T17:00:00.000Z');
-    assert.equal(MAINTENANCE_END.toISOString(), '2026-12-04T00:00:00.000Z');
+    assert.equal(MAINTENANCE_START.toISOString(), '2026-12-29T17:00:00.000Z');
+    assert.equal(MAINTENANCE_END.toISOString(), '2027-01-01T00:00:00.000Z');
 
     const phases = [
-      '2026-12-03T23:59:00+07:00',
-      '2026-12-04T00:00:00+07:00',
-      '2026-12-04T06:59:59+07:00',
-      '2026-12-04T07:00:00+07:00',
+      '2026-12-29T23:59:00+07:00',
+      '2026-12-30T00:00:00+07:00',
+      '2027-01-01T06:59:59+07:00',
+      '2027-01-01T07:00:00+07:00',
     ].map((iso) => maintenancePhase(new Date(iso)));
     assert.deepEqual(phases, ['upcoming', 'ongoing', 'ongoing', 'over']);
 
-    assert.equal(msUntilNextPhase(new Date('2026-12-03T23:00:00+07:00')), 60 * 60 * 1000);
-    assert.equal(msUntilNextPhase(new Date('2026-12-04T06:00:00+07:00')), 60 * 60 * 1000);
-    assert.equal(msUntilNextPhase(new Date('2026-12-04T07:00:00+07:00')), null);
+    assert.equal(msUntilNextPhase(new Date('2026-12-29T23:00:00+07:00')), 60 * 60 * 1000);
+    assert.equal(msUntilNextPhase(new Date('2027-01-01T06:00:00+07:00')), 60 * 60 * 1000);
+    assert.equal(msUntilNextPhase(new Date('2027-01-01T07:00:00+07:00')), null);
   } finally {
     await server.close();
   }

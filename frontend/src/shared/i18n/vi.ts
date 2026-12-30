@@ -103,6 +103,8 @@ export const vi: Record<RequiredKey, string> = {
   'maint.titleBefore': 'Hệ thống đang',
   'maint.titleEmphasis': 'bảo trì',
   'maint.text': 'Meetly đang tạm gián đoạn, có thể do bảo trì hoặc đang quá tải. Dữ liệu của bạn vẫn an toàn, vui lòng thử lại sau ít phút.',
+  'maint.textScheduled':
+    'Meetly đang bảo trì theo lịch, dự kiến hoạt động lại lúc {end} ngày {date}. Dữ liệu sự kiện và lịch rảnh của bạn vẫn được giữ nguyên.',
   'maint.retry': 'Thử lại',
   'maint.checking': 'Đang kiểm tra...',
   'maint.nextCheck': 'Tự kiểm tra lại sau {seconds} giây',

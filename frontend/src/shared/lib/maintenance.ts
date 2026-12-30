@@ -3,8 +3,9 @@
  * Mốc giờ ghi theo giờ Việt Nam (UTC+7); người dùng ở múi giờ khác sẽ thấy giờ quy đổi theo máy họ.
  * Hết khung thì dải tự ẩn; muốn báo đợt sau chỉ cần sửa hai mốc này.
  */
-export const MAINTENANCE_START = new Date('2026-12-04T00:00:00+07:00')
-export const MAINTENANCE_END = new Date('2026-12-04T07:00:00+07:00')
+// Đợt này: server trên Render free bị tạm ngưng vì hết hạn mức tháng, hạn mức reset lúc 00:00 UTC ngày 1/1/2027
+export const MAINTENANCE_START = new Date('2026-12-30T00:00:00+07:00')
+export const MAINTENANCE_END = new Date('2027-01-01T07:00:00+07:00')
 
 export type MaintenancePhase = 'upcoming' | 'ongoing' | 'over'
 
