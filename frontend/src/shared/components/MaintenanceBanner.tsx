@@ -64,7 +64,7 @@ export function MaintenanceBanner() {
   const message = t(phase === 'upcoming' ? 'maintenance.upcoming' : 'maintenance.ongoing', {
     start: time.format(MAINTENANCE_START),
     end: time.format(MAINTENANCE_END),
-    date: date.format(MAINTENANCE_START),
+    date: date.format(phase === 'upcoming' ? MAINTENANCE_START : MAINTENANCE_END),
   })
 
   const dismiss = () => {
