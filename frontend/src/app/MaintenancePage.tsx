@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/shared/components/ui/button'
 import { MeetlyLoader } from '@/shared/components/MeetlyLoader'
 import { CONTACT_EMAIL } from '@/shared/constants'
-import { useT } from '@/shared/i18n'
+import { intlLocale, useLocale, useT } from '@/shared/i18n'
+import { MAINTENANCE_END, maintenancePhase } from '@/shared/lib/maintenance'
 import { checkServerHealth, useServerStatus } from '@/shared/lib/serverStatus'
 
 const AUTO_CHECK_SECONDS = 30
@@ -32,6 +33,7 @@ const GLOW = [
  */
 export function MaintenancePage() {
   const t = useT()
+  const { locale } = useLocale()
   const markUp = useServerStatus((state) => state.markUp)
   const [checking, setChecking] = useState(false)
   const [stillDown, setStillDown] = useState(false)
@@ -113,7 +115,15 @@ export function MaintenancePage() {
               {t('maint.titleBefore')}{' '}
               <span className="font-serif font-normal tracking-normal text-brand italic">{t('maint.titleEmphasis')}</span>
             </h1>
-            <p className="mx-auto mt-3 max-w-sm text-pretty text-muted-foreground">{t('maint.text')}</p>
+            <p className="mx-auto mt-3 max-w-sm text-pretty text-muted-foreground">
+              {/* Đang trong đợt bảo trì đã báo thì nói rõ lúc mở lại, thay vì "thử lại sau ít phút" */}
+              {maintenancePhase() === 'ongoing'
+                ? t('maint.textScheduled', {
+                    end: new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', hour12: false }).format(MAINTENANCE_END),
+                    date: new Intl.DateTimeFormat(intlLocale(locale), { day: '2-digit', month: '2-digit', year: 'numeric' }).format(MAINTENANCE_END),
+                  })
+                : t('maint.text')}
+            </p>
 
             <div className="mt-7 flex flex-col items-center gap-3">
               <Button size="lg" className="h-12 px-7" onClick={() => void check()} disabled={checking}>

@@ -101,6 +101,8 @@ export const en = {
   'maint.titleBefore': 'Meetly is taking a',
   'maint.titleEmphasis': 'short break',
   'maint.text': 'Meetly is temporarily unavailable, either for maintenance or because of high traffic. Your data is safe, please try again in a few minutes.',
+  'maint.textScheduled':
+    'Meetly is under scheduled maintenance and should be back by {end} on {date}. Your events and availability are kept safe.',
   'maint.retry': 'Try again',
   'maint.checking': 'Checking...',
   'maint.nextCheck': 'Checking again in {seconds}s',
